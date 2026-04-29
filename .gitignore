@@ -1,0 +1,86 @@
+# =========================
+# Datasets and large files
+# =========================
+
+# Ignore all dataset contents
+Dataset/*
+
+# Keep dataset source documentation
+!Dataset/DataSource.txt
+
+# Local databases and serialized data files
+*.sqlite
+*.sqlite3
+*.db
+*.rds
+*.RDS
+*.rda
+*.RData
+
+# Downloaded or generated tabular data files
+*.csv
+*.tsv
+*.xlsx
+*.xls
+
+
+# =========================
+# R and RStudio
+# =========================
+
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+*.Rproj
+
+# R Markdown and Quarto cache/output folders
+*_cache/
+*_files/
+.Rcache/
+knitr-cache/
+.quarto/
+_freeze/
+
+# Generated report/output files
+*.html
+*.pdf
+*.docx
+*.log
+
+
+# =========================
+# Python and notebooks
+# =========================
+
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+
+
+# =========================
+# AI coding assistants and editor metadata
+# =========================
+
+.aider*
+.cursor/
+.continue/
+.windsurf/
+.claude/
+.ai/
+.agent/
+.vscode/settings.json
+
+
+# =========================
+# Operating system and editor files
+# =========================
+
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

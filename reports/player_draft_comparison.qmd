@@ -1,0 +1,31 @@
+---
+title: "Player Draft Group Comparison"
+format: html
+execute:
+  echo: false
+---
+
+## Overview
+
+This report compares lottery picks against non-lottery picks using career total points derived from scoring events and pre-NBA combine measurements as predictors.
+
+## Data source
+
+- SQLite database: `Dataset/basketball/nba.sqlite`
+- Main tables: `play_by_play`, `draft_history`, `draft_combine_stats`
+- Derived dataset: `data/derived/player_model_dataset.csv`
+
+## Run order
+
+Before rendering this report, run:
+
+```bash
+just player-analysis
+```
+
+## Intended contents
+
+- Distribution of career total points by draft group
+- Lottery-only linear model coefficients
+- Transfer metrics on the non-lottery test group
+- Notes on why the second group may behave differently

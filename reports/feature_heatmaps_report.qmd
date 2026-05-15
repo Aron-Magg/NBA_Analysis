@@ -1,0 +1,70 @@
+---
+title: "Feature Heatmaps Report"
+format: html
+execute:
+  echo: false
+---
+
+## Overview
+
+This report narrows the project to feature selection for two downstream tasks:
+
+- regression task: predicting player minutes played from player-game observations and previous performances
+- classification task: predicting the winner of a game from pregame matchup indicators built from previous team performances
+
+## Run order
+
+Before rendering this report, run:
+
+```bash
+just team-analysis
+just player-analysis
+```
+
+## Classification task: winner prediction
+
+The current heatmaps are built on **matchup-level observations**. Each row represents one game before tipoff, using only information available from previous games:
+
+- season win percentage before the game
+- recent form over the previous 5 games
+- recent offensive indicators
+- recent defensive indicators
+- recent rebounding, playmaking, turnovers, and plus/minus
+- rest-days difference
+
+The model target for later classification is:
+
+- `home_win_flag`
+
+### Full correlation matrix
+
+![](../outputs/team/correlation_heatmap.svg)
+
+### Correlation with target
+
+![](../outputs/team/target_correlation_heatmap.svg)
+
+### Top candidate features
+
+```{r}
+ranked <- read.csv("../outputs/team/correlation_with_win.csv")
+head(ranked, 12)
+```
+
+## Regression task: player minutes played
+
+The current SQLite schema does **not** contain a reliable player-game boxscore with `minutes played`. Because of that, a valid player-game heatmap for minutes regression is not produced in this version.
+
+### Feasibility audit
+
+```{r}
+read.csv("../outputs/player/minutes_regression_feasibility.csv")
+```
+
+### Practical implication
+
+To build the minutes-regression heatmap later, the project needs one of these:
+
+- a player-game boxscore table already containing minutes
+- a lineup/stint dataset that makes minute reconstruction exact
+- an external merged source with player-game minutes and boxscore features

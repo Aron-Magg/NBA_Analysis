@@ -1,0 +1,3 @@
+Minutes regression task status: blocked by current dataset schema.
+Reason: the SQLite database lacks a player-game boxscore table with minutes played.
+Implication: no reliable player-game heatmap for feature selection is produced in this version.

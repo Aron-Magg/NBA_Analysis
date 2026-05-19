@@ -19,20 +19,4 @@ chat-log port="8123":
 download-dataset:
     uv run python scr/download_dataset.py
 
-install-r-desktop:
-    python3 scripts/install_r_rstudio.py
 
-r-install:
-    Rscript scripts/install_r_packages.R
-
-team-analysis:
-    Rscript scripts/run_team_analysis.R
-
-player-analysis:
-    Rscript scripts/run_player_analysis.R
-
-run-all:
-    Rscript scripts/run_all.R
-
-reports:
-    quarto render reports/feature_heatmaps_report.qmd

@@ -31,7 +31,7 @@
       vertical-align: middle;
     }
   </style>
-  <link rel="stylesheet" href="presentation_files/libs/revealjs/dist/theme/quarto-48f4c4e4418826cba6cd847ae140be6c.css">
+  <link rel="stylesheet" href="presentation_files/libs/revealjs/dist/theme/quarto-1ad30b1ce6f9229983cd17c93697ba22.css">
   <link href="presentation_files/libs/revealjs/plugin/quarto-line-highlight/line-highlight.css" rel="stylesheet">
   <link href="presentation_files/libs/revealjs/plugin/reveal-menu/menu.css" rel="stylesheet">
   <link href="presentation_files/libs/revealjs/plugin/reveal-menu/quarto-menu.css" rel="stylesheet">
@@ -140,14 +140,17 @@
 </div>
 <div class="cover-text">
 <p class="cover-title">
-NBA <span class="cover-accent">ANALYSIS</span>
-</p>
+</p><p>NBA <span class="cover-accent">ANALYSIS</span></p>
+<p></p>
 <p class="cover-sub">
-Data Science in R - M-P4203E
-</p>
+</p><p>Data Science in R : M-P4203E</p>
+<p></p>
+<p class="cover-sub">
+</p><p>2025-2026</p>
+<p></p>
 <p class="cover-authors">
-Adoh Emmanuel,<br> Maggisano Aron,<br> Masolini Francesco
-</p>
+</p><p>Adoh Emmanuel,<br> Maggisano Aron,<br> Masolini Francesco</p>
+<p></p>
 </div>
 </div>
 </section>
@@ -155,7 +158,18 @@ Adoh Emmanuel,<br> Maggisano Aron,<br> Masolini Francesco
 <h2>Agenda</h2>
 <ul class="agenda-list">
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The data &amp; the journey</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The two questions</span>
+<ul class="agenda-subs">
+<li>
+Task 1 minutes
+</li>
+<li>
+Task 2 winner
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Data, cleaning &amp; EDA</span>
 <ul class="agenda-subs">
 <li>
 Raw dataset
@@ -164,52 +178,78 @@ Raw dataset
 Cleaning &amp; features
 </li>
 <li>
-Data split
+Chronological split
+</li>
+<li>
+Sampling
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Task 1 - Minutes played</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 1 - Minutes played</span>
 <ul class="agenda-subs">
 <li>
-The question
+EDA
 </li>
 <li>
-Models used
+Models
 </li>
 <li>
-Results &amp; comparison
+Comparison
+</li>
+<li>
+Residuals
+</li>
+<li>
+Results
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 2 - Game winner</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Task 2 - Game winner</span>
 <ul class="agenda-subs">
 <li>
-The question
+EDA
 </li>
 <li>
-Models used
+Models
 </li>
 <li>
-Threshold analysis
+Baseline
 </li>
 <li>
-Results &amp; comparison
+Threshold
+</li>
+<li>
+Comparison
+</li>
+<li>
+Results
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Conclusions &amp; next steps</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">05</span><span class="agenda-title">Conclusions &amp; next steps</span>
 </li>
 </ul>
 </section>
 <section>
-<section id="the-data-the-journey" class="title-slide slide level1 agenda-divider center">
-<h1>The data &amp; the journey</h1>
+<section id="the-two-questions" class="title-slide slide level1 agenda-divider center">
+<h1>The two questions</h1>
 <ul class="agenda-list">
 <li class="active">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The data &amp; the journey</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The two questions</span>
+<ul class="agenda-subs">
+<li>
+Task 1 minutes
+</li>
+<li>
+Task 2 winner
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Data, cleaning &amp; EDA</span>
 <ul class="agenda-subs">
 <li>
 Raw dataset
@@ -218,61 +258,226 @@ Raw dataset
 Cleaning &amp; features
 </li>
 <li>
-Data split
+Chronological split
+</li>
+<li>
+Sampling
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Task 1 - Minutes played</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 1 - Minutes played</span>
 <ul class="agenda-subs">
 <li>
-The question
+EDA
 </li>
 <li>
-Models used
+Models
 </li>
 <li>
-Results &amp; comparison
+Comparison
+</li>
+<li>
+Residuals
+</li>
+<li>
+Results
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 2 - Game winner</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Task 2 - Game winner</span>
 <ul class="agenda-subs">
 <li>
-The question
+EDA
 </li>
 <li>
-Models used
+Models
 </li>
 <li>
-Threshold analysis
+Baseline
 </li>
 <li>
-Results &amp; comparison
+Threshold
+</li>
+<li>
+Comparison
+</li>
+<li>
+Results
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Conclusions &amp; next steps</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">05</span><span class="agenda-title">Conclusions &amp; next steps</span>
+</li>
+</ul>
+</section>
+<section id="two-questions-one-dataset" class="slide level2">
+<h2>Two questions, one dataset</h2>
+<div class="columns">
+<div class="column" style="width:50%;">
+<div class="card card-accent">
+<p>Task 1 · regression</p>
+<p>How many minutes will a player log next game?</p>
+<p><span class="stat">numMinutes</span> <span class="stat-label">continuous · next game</span></p>
+</div>
+</div><div class="column" style="width:50%;">
+<div class="card card-blue">
+<p>Task 2 · classification</p>
+<p>Who wins, before tip-off?</p>
+<p><span class="stat">home_win</span> <span class="stat-label">win / loss · per game</span></p>
+</div>
+</div></div>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Aspect</th>
+<th>Task 1</th>
+<th>Task 2</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Question</td>
+<td>Minutes next game</td>
+<td>Home team wins?</td>
+</tr>
+<tr class="even">
+<td>Type</td>
+<td>Regression</td>
+<td>Classification</td>
+</tr>
+<tr class="odd">
+<td>Target</td>
+<td>numMinutes</td>
+<td>home_win</td>
+</tr>
+<tr class="even">
+<td>Unit</td>
+<td>Player · game</td>
+<td>Game</td>
+</tr>
+<tr class="odd">
+<td>Rule</td>
+<td>Pre-game features only</td>
+<td>Pre-game features only</td>
+</tr>
+</tbody>
+</table>
+</section></section>
+<section>
+<section id="data-cleaning-eda" class="title-slide slide level1 agenda-divider center">
+<h1>Data, cleaning &amp; EDA</h1>
+<ul class="agenda-list">
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The two questions</span>
+<ul class="agenda-subs">
+<li>
+Task 1 minutes
+</li>
+<li>
+Task 2 winner
+</li>
+</ul>
+</li>
+<li class="active">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Data, cleaning &amp; EDA</span>
+<ul class="agenda-subs">
+<li>
+Raw dataset
+</li>
+<li>
+Cleaning &amp; features
+</li>
+<li>
+Chronological split
+</li>
+<li>
+Sampling
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 1 - Minutes played</span>
+<ul class="agenda-subs">
+<li>
+EDA
+</li>
+<li>
+Models
+</li>
+<li>
+Comparison
+</li>
+<li>
+Residuals
+</li>
+<li>
+Results
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Task 2 - Game winner</span>
+<ul class="agenda-subs">
+<li>
+EDA
+</li>
+<li>
+Models
+</li>
+<li>
+Baseline
+</li>
+<li>
+Threshold
+</li>
+<li>
+Comparison
+</li>
+<li>
+Results
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">05</span><span class="agenda-title">Conclusions &amp; next steps</span>
 </li>
 </ul>
 </section>
 <section id="where-we-started-the-raw-dataset" class="slide level2">
 <h2>Where we started: the raw dataset</h2>
 <div class="columns">
-<div class="column" style="width:56%;">
-<p><strong>Source:</strong> Kaggle - <em>Historical NBA box scores</em></p>
-<ul>
-<li><strong>Player</strong> box scores — <code>~1.7M</code> rows</li>
-<li><strong>Team</strong> box scores — <code>~146k</code> rows</li>
-</ul>
-<p>Raw fields grouped by <strong>category</strong> →</p>
-</div><div class="column" style="width:44%;">
+<div class="column" style="width:50%;">
+<p>Source: Kaggle, historical NBA box scores.</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Table</th>
+<th>Grain</th>
+<th style="text-align: right;">Rows</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Player box scores</td>
+<td>Player · game</td>
+<td style="text-align: right;">~1.7M</td>
+</tr>
+<tr class="even">
+<td>Team box scores</td>
+<td>Team · game</td>
+<td style="text-align: right;">~146k</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column" style="width:50%;">
 <div class="card card-accent">
-<p><strong>Physical traits</strong><br> <span class="chip">height</span><span class="chip">weight</span><span class="chip">role</span><span class="chip">experience</span></p>
-<p><strong>Performance</strong><br> <span class="chip-blue chip">points</span><span class="chip-blue chip">rebounds</span><span class="chip-blue chip">assists</span><span class="chip-blue chip">steals/blocks</span><span class="chip-blue chip">shooting %</span></p>
-<p><strong>Game context</strong><br> <span class="chip-red chip">home/away</span><span class="chip-red chip">season</span><span class="chip-red chip">team/opponent</span><span class="chip-red chip">win/loss</span></p>
+<p>Features</p>
+<p>Physical<br> <span class="chip">heightweightroleexperience</span></p>
+<p>Performance<br> <span class="chip-blue chip">pointsreboundsassistssteals/blocksshooting %</span></p>
+<p>Context<br> <span class="chip-red chip">home/awayseasonteam/opponentwin/loss</span></p>
 </div>
 </div></div>
 </section>
@@ -280,294 +485,334 @@ Results &amp; comparison
 <h2>What the data looked like at the start</h2>
 <div class="columns">
 <div class="column" style="width:50%;">
-<p><strong>Broad but messy:</strong></p>
-<ul>
-<li><code>1947 → today</code> — mixed eras</li>
-<li>playoffs · pre-season · All-Star</li>
-<li>minutes stored as <strong>text</strong></li>
-<li>traits <strong>incomplete</strong> (old players)</li>
-<li>pre-game + post-game <strong>mixed</strong></li>
-</ul>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Issue</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Mixed eras</td>
+<td>1947 to today</td>
+</tr>
+<tr class="even">
+<td>Mixed game types</td>
+<td>Playoffs, pre-season, All-Star</td>
+</tr>
+<tr class="odd">
+<td>Minutes as text</td>
+<td>Stored as strings</td>
+</tr>
+<tr class="even">
+<td>Incomplete traits</td>
+<td>Old players</td>
+</tr>
+</tbody>
+</table>
 <div class="card card-accent" style="margin-top:0.4em;">
-<p><strong>From 40 raw fields → 28 kept</strong></p>
-<p><span class="stat">40</span> <span class="stat-label">original features (raw player box score)</span><br> <span class="stat">28</span> <span class="stat-label">kept after cleaning &amp; feature engineering</span></p>
+<p><span class="stat">40</span> <span class="stat-label">raw columns</span><br> <span class="stat">28</span> <span class="stat-label">kept after cleaning</span></p>
 </div>
 </div><div class="column fig-right" style="width:50%;">
 <div class="cell">
 <div class="cell-output-display">
 <div>
 <figure>
-<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-3-1.png" width="518"></p>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-4-1.png" width="518"></p>
 </figure>
 </div>
 </div>
 </div>
 </div></div>
 </section>
-<section id="cleaning-feature-engineering" class="slide level2">
-<h2>Cleaning &amp; feature engineering</h2>
+<section id="task-1-cleaning-the-pipeline" class="slide level2">
+<h2>Task 1 cleaning: the pipeline</h2>
 <div class="columns">
-<div class="column" style="width:52%;">
-<p><strong>Cleaning</strong></p>
-<ul>
-<li>regular season, <code>2000 → today</code></li>
-<li>DNP → 0 minutes</li>
-<li>missing traits → median</li>
-</ul>
-<p><strong>Feature engineering</strong></p>
-<ul>
-<li>rolling <strong>last-5-games</strong> averages</li>
-<li>season <strong>win rate</strong></li>
-<li>home−away <strong>differentials</strong></li>
-</ul>
-</div><div class="column" style="width:48%;">
-<div class="card card-blue">
-<p><strong>No data leakage</strong></p>
-<p>Pre-game info only — current-game stats <strong>dropped before modelling</strong>.</p>
-</div>
-<div class="card card-accent" style="margin-top:0.5em;">
-<p><strong>Two clean tables</strong></p>
-<p><span class="stat">737’788</span> <span class="stat-label">player-games · Task 1</span><br> <span class="stat">29’646</span> <span class="stat-label">games · Task 2</span></p>
-</div>
-</div></div>
-</section>
-<section id="cleaning-the-target-variable-numminutes" class="slide level2">
-<h2>Cleaning the target variable (<code>numMinutes</code>)</h2>
-<div class="columns">
-<div class="column" style="width:52%;">
-<p><strong>Steps</strong></p>
-<ol type="1">
-<li><strong>Text → numeric</strong></li>
-<li><strong>Drop negative</strong> minutes</li>
-<li><strong>Remove never-played</strong> players</li>
-<li><strong><code>NA</code> → 0</strong> = DNP</li>
-</ol>
-</div><div class="column" style="width:48%;">
-<div class="card card-blue">
-<p><strong>Order matters</strong></p>
-<p><code>NA</code> kept until <em>after</em> step 3 → <code>NA → 0</code> only hits true DNPs.</p>
-</div>
-<div class="card card-accent" style="margin-top:0.5em;">
-<p><strong>DNPs kept</strong></p>
-<p>0-min rows = real data → useful target + rolling history.</p>
-</div>
-</div></div>
-</section>
-<section id="data-quality-issues-we-found" class="slide level2">
-<h2>Data-quality issues we found</h2>
-<div style="background:#0a0d14; border-radius:12px; padding:0.6em 1em; margin-top:0.4em;">
+<div class="column" style="width:55%;">
+<p>Source: <code>PlayerStatistics.csv</code>, one row per player per game.</p>
 <table class="caption-top">
-<colgroup>
-<col style="width: 33%">
-<col style="width: 33%">
-<col style="width: 33%">
-</colgroup>
 <thead>
 <tr class="header">
-<th>Issue</th>
-<th>What we saw</th>
-<th>What we did</th>
+<th>Step</th>
+<th>Action</th>
 </tr>
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong>Negative minutes</strong></td>
-<td>Kaggle export showed <code>numMinutes &lt; 0</code> — physically impossible</td>
-<td><strong>Dropped</strong> those rows (export / encoding errors)</td>
+<td>1</td>
+<td>Filter Regular Season, from 2000-01-01</td>
 </tr>
 <tr class="even">
-<td><strong>0-minute players</strong></td>
-<td><code>numMinutes</code> is <strong>per game</strong>, so a <code>0</code> / DNP is a legitimate night</td>
-<td><strong>Kept</strong> the rows; remove a player only if his <strong>career total = 0</strong></td>
+<td>2</td>
+<td>Clean target <code>numMinutes</code></td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Remove never-played players</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td><code>NA</code> minutes become 0 (real DNP)</td>
 </tr>
 </tbody>
 </table>
+</div><div class="column" style="width:45%;">
+<div class="card card-blue">
+<p>Golden rule: no leakage</p>
+<p>Only pre-tipoff information becomes a feature. The current game box score is never an input.</p>
 </div>
+<div class="card card-accent" style="margin-top:0.5em;">
+<p><span class="stat">737’788</span> <span class="stat-label">player-games · Task 1</span></p>
+</div>
+</div></div>
 </section>
-<section id="how-we-split-the-data" class="slide level2">
-<h2>How we split the data</h2>
+<section id="task-1-cleaning-the-target-numminutes" class="slide level2">
+<h2>Task 1: cleaning the target (<code>numMinutes</code>)</h2>
+<div class="columns">
+<div class="column" style="width:52%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Order</th>
+<th>Step</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Text to numeric</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Inspect range, NAs, negatives</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Drop negative minutes</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td>Remove never-played players</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td><code>NA</code> becomes 0 (DNP)</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column" style="width:48%;">
+<div class="card card-accent">
+<p>DNPs are kept</p>
+<p>A 0-minute night is real data: a valid target plus rolling history. Negative-minute rows removed: 0.</p>
+</div>
+</div></div>
+</section>
+<section id="rolling-features-how-they-work" class="slide level2">
+<h2>Rolling features: how they work</h2>
+<div class="columns">
+<div class="column" style="width:54%;">
+<p>Per player, ordered by date, each feature averages the last 5 games.</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Raw column</th>
+<th>→</th>
+<th>Feature</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>numMinutes</code></td>
+<td>→</td>
+<td><code>avg_min_last5</code></td>
+</tr>
+<tr class="even">
+<td><code>points</code></td>
+<td>→</td>
+<td><code>avg_pts_last5</code></td>
+</tr>
+<tr class="odd">
+<td><code>win</code></td>
+<td>→</td>
+<td><code>avg_win_last5</code></td>
+</tr>
+<tr class="even">
+<td><code>gameYear−fromYear</code></td>
+<td>→</td>
+<td><code>experience</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>rollmean(k = 5)</code> + <code>lag()</code> = a 5-game window shifted back one game.</p>
+<p><span class="chip">avg_minavg_ptsavg_rebavg_astavg_stlavg_blkavg_fga</span></p>
+<div class="fig-card">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-5-1.png" width="518"></p>
+</figure>
+</div>
+</div>
+</div>
+</div>
+</div><div class="column" style="width:46%;">
+<div class="card card-accent">
+<p><code>lag()</code> = no peeking</p>
+<p>The window stops before the current game, so today’s result never leaks into its own prediction.</p>
+</div>
+</div></div>
+</section>
+<section id="task-1-cleaning-wrap-up" class="slide level2">
+<h2>Task 1 cleaning: wrap-up</h2>
+<div class="columns">
+<div class="column" style="width:56%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Step</th>
+<th style="text-align: right;">Rows removed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Non Regular Season / pre-2000</td>
+<td style="text-align: right;">873’069</td>
+</tr>
+<tr class="even">
+<td>Negative minutes</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr class="odd">
+<td>Never-played players</td>
+<td style="text-align: right;">86</td>
+</tr>
+<tr class="even">
+<td>Missing team IDs</td>
+<td style="text-align: right;">45’849</td>
+</tr>
+<tr class="odd">
+<td>First 5 games (no history)</td>
+<td style="text-align: right;">12’869</td>
+</tr>
+<tr class="even">
+<td>Final dataset</td>
+<td style="text-align: right;">737’788</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column" style="width:44%;">
+<div class="card card-accent">
+<p>Clean and ready</p>
+<p><span class="stat">28</span> <span class="stat-label">columns</span></p>
+</div>
+</div></div>
+</section>
+<section id="task-2-cleaning-rolling-features" class="slide level2">
+<h2>Task 2 cleaning &amp; rolling features</h2>
+<div class="columns">
+<div class="column" style="width:54%;">
+<p>Source: <code>TeamStatistics.csv</code>, one row per team per game.</p>
+<p>Same filter as Task 1: Regular Season, from 2000-01-01.</p>
+<p>Same logic as Task 1: <code>rollmean(k = 5)</code> + <code>lag()</code>, no peeking.</p>
+</div><div class="column" style="width:46%;">
+<div class="card card-blue">
+<p>Unit of observation</p>
+<p>One game = 2 rows (home + away), collapsed later into a single game-row.</p>
+</div>
+<div class="card card-accent" style="margin-top:0.5em;">
+<p>Why two groupings</p>
+<p>Recent form carries across seasons; the season record restarts at 0 every year.</p>
+</div>
+</div></div>
+</section>
+<section id="task-2-opponent-features-differentials" class="slide level2">
+<h2>Task 2: opponent features &amp; differentials</h2>
+<div class="columns">
+<div class="column" style="width:55%;">
+<p>Each game is 2 rows, so we join the opponent features (<code>opp_*</code>), then keep one differential per dimension.</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Differential</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>diff_win_rate</code></td>
+<td>form gap</td>
+</tr>
+<tr class="even">
+<td><code>diff_score</code></td>
+<td>scoring gap</td>
+</tr>
+<tr class="odd">
+<td><code>diff_fg_pct</code></td>
+<td>shooting gap</td>
+</tr>
+<tr class="even">
+<td><code>diff_win_season</code></td>
+<td>season-record gap</td>
+</tr>
+</tbody>
+</table>
+<p>Final collapse: keep the home perspective, <code>home_win</code> = target.</p>
+</div><div class="column" style="width:45%;">
+<div class="card card-blue">
+<p>Why the home perspective</p>
+<p>Standard NBA framing, no duplicated games.</p>
+</div>
+</div></div>
+</section>
+<section id="task-2-cleaning-wrap-up" class="slide level2">
+<h2>Task 2 cleaning: wrap-up</h2>
 <div class="columns">
 <div class="column" style="width:46%;">
-<p><strong>Split first, train later</strong></p>
-<ul>
-<li><strong>70%</strong> training — learn</li>
-<li><strong>30%</strong> test — judged <strong>once</strong></li>
-</ul>
-<p>Test set <strong>locked away</strong> → honest error.</p>
+<div class="card card-accent">
+<p><span class="stat">29’646</span> <span class="stat-label">game-rows · zero NA</span></p>
+</div>
 </div><div class="column fig-right" style="width:54%;">
 <div class="cell">
 <div class="cell-output-display">
 <div>
 <figure>
-<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-4-1.png" width="556"></p>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-6-1.png" width="480"></p>
 </figure>
 </div>
 </div>
 </div>
 </div></div>
 </section>
-<section id="why-we-limit-the-training-data" class="slide level2">
-<h2>Why we limit the training data</h2>
-<div class="columns">
-<div class="column" style="width:50%;">
-<p><strong>Speed vs accuracy</strong></p>
-<ul>
-<li>Task 1 = <strong>737’788</strong> rows</li>
-<li>full random forest = <strong>slow</strong> on a laptop</li>
-<li>train on a <strong>random sample</strong> → fast iteration</li>
-<li>costs <strong>little</strong> accuracy</li>
-<li>knob <code>→ Inf</code> = full data for the final run</li>
-</ul>
-</div><div class="column" style="width:50%;">
-<div class="card card-accent">
-<p><strong>How much we cut</strong></p>
-<p><span class="stat">50’000</span> <span class="stat-label">rows used to train (<code>TASK1_SAMPLE_SIZE</code>)</span><br> <span class="stat">≈ 7%</span> <span class="stat-label">of the 737’788 available rows</span></p>
-</div>
-<div class="card card-blue" style="margin-top:0.5em;">
-<p><strong>Reproducible &amp; deliberate</strong></p>
-<p>fixed <strong>seed</strong> + fixed split → same result every run; patterns already well represented in the sample</p>
-</div>
-</div></div>
-</section></section>
-<section>
-<section id="task-1---predicting-minutes-played" class="title-slide slide level1 agenda-divider center">
-<h1>Task 1 - Predicting minutes played</h1>
-<ul class="agenda-list">
-<li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The data &amp; the journey</span>
-<ul class="agenda-subs">
-<li>
-Raw dataset
-</li>
-<li>
-Cleaning &amp; features
-</li>
-<li>
-Data split
-</li>
-</ul>
-</li>
-<li class="active">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Task 1 - Minutes played</span>
-<ul class="agenda-subs">
-<li>
-The question
-</li>
-<li>
-Models used
-</li>
-<li>
-Results &amp; comparison
-</li>
-</ul>
-</li>
-<li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 2 - Game winner</span>
-<ul class="agenda-subs">
-<li>
-The question
-</li>
-<li>
-Models used
-</li>
-<li>
-Threshold analysis
-</li>
-<li>
-Results &amp; comparison
-</li>
-</ul>
-</li>
-<li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Conclusions &amp; next steps</span>
-</li>
-</ul>
-</section>
-<section id="task-1---the-question" class="slide level2">
-<h2>Task 1 - The question</h2>
-<div class="columns">
-<div class="column" style="width:55%;">
-<blockquote>
-<p>How many <strong>minutes</strong> will a player log next game?</p>
-</blockquote>
-<ul>
-<li><strong>Regression</strong> — target is a number</li>
-<li>e.g.&nbsp;<code>27.4 min</code></li>
-<li>use case: <strong>rotation planning</strong></li>
-</ul>
-</div><div class="column" style="width:45%;">
-<div class="card card-accent">
-<p><strong>Target</strong></p>
-<p><span class="stat">numMinutes</span> <span class="stat-label">minutes · next game</span></p>
-<p>pre-game features only</p>
-</div>
-</div></div>
-</section>
-<section id="task-1---how-the-analysis-evolved" class="slide level2">
-<h2>Task 1 - How the analysis evolved</h2>
-<div class="columns">
-<div class="column" style="width:55%;">
-<ol type="1">
-<li>game stats → <strong>leakage</strong></li>
-<li>→ <strong>last-5-games</strong> rolling averages</li>
-<li><ul>
-<li>traits · role · experience · home</li>
-</ul></li>
-<li>compare <strong>linear</strong> vs <strong>random forest</strong></li>
-</ol>
-</div><div class="column" style="width:45%;">
-<div class="card card-blue">
-<p><strong>Turning point</strong></p>
-<p><code>avg_min_last5</code> = recent minutes → captures the player’s <strong>role</strong>, no peeking.</p>
-</div>
-</div></div>
-</section>
-<section id="task-1---models-used" class="slide level2">
-<h2>Task 1 - Models used</h2>
-<div class="columns">
-<div class="column" style="width:50%;">
-<p><strong>Two regression models</strong></p>
-<ul>
-<li><strong>Linear regression</strong> — interpretable baseline</li>
-<li><strong>Random forest</strong> — non-linear, interactions</li>
-</ul>
-<p>Same <code>train / test</code> split → fit on train, judged once on test.</p>
-</div><div class="column" style="width:50%;">
-<div class="card card-blue">
-<p><strong>Pipeline</strong></p>
-<p><code>recipe</code> → <code>workflow</code> → <code>fit</code> → <code>evaluate</code></p>
-<p><code>70% train · 30% test</code> · fixed seed</p>
-</div>
-</div></div>
-</section>
-<section id="task-1---how-much-data-do-we-need" class="slide level2">
-<h2>Task 1 - How much data do we need?</h2>
-<div class="fig-card">
-<div class="cell" data-layout-align="center">
-<div class="cell-output-display">
-<div class="quarto-figure quarto-figure-center">
-<figure>
-<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-6-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
-</figure>
-</div>
-</div>
-</div>
-</div>
-</section>
-<section id="task-1---what-drives-the-prediction" class="slide level2">
-<h2>Task 1 - What drives the prediction</h2>
+<section id="the-split-chronological-not-random" class="slide level2">
+<h2>The split: chronological, not random</h2>
 <div class="columns">
 <div class="column" style="width:42%;">
-<ul>
-<li><code>avg_min_last5</code> <strong>dominates</strong></li>
-<li><ul>
-<li>recent usage &amp; role</li>
-</ul></li>
-<li><ul>
-<li>experience · physique</li>
-</ul></li>
-</ul>
-<p>→ recent minutes ≈ rotation role</p>
+<p>We split the data keeping the chronological order: oldest games train, newest games test.</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Choice</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Method</td>
+<td><code>initial_time_split</code></td>
+</tr>
+<tr class="even">
+<td>Train</td>
+<td>oldest 70%</td>
+</tr>
+<tr class="odd">
+<td>Test</td>
+<td>newest 30%</td>
+</tr>
+</tbody>
+</table>
+<p>The split is <strong>not random</strong>: it is a time cut. Random sampling appears only to keep some plots fast - never for the reported metrics.</p>
 </div><div class="column fig-right" style="width:58%;">
 <div class="cell">
 <div class="cell-output-display">
@@ -580,51 +825,70 @@ Results &amp; comparison
 </div>
 </div></div>
 </section>
-<section id="task-1---model-comparison" class="slide level2">
-<h2>Task 1 - Model comparison</h2>
+<section id="sampling-three-different-things-kept-apart" class="slide level2">
+<h2>Sampling: three different things, kept apart</h2>
 <div class="columns">
-<div class="column" style="width:42%;">
-<ul>
-<li>compared on <strong>test RMSE</strong></li>
-<li>random forest <strong>wins</strong> on every metric</li>
-<li>linear a strong, simple baseline</li>
-</ul>
-<p>→ keep the <strong>random forest</strong> (lower error)</p>
-</div><div class="column fig-right" style="width:58%;">
-<div class="cell">
-<div class="cell-output-display">
-<div>
-<figure>
-<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-8-1.png" width="537"></p>
-</figure>
+<div class="column" style="width:56%;">
+<p>The word <em>sampling</em> shows up three times in this project - and they are <strong>not</strong> the same thing. We keep them apart so the metrics stay honest.</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>#</th>
+<th>Where</th>
+<th>Random?</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td>Train / test split</td>
+<td>No</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td>Plots &amp; diagnostics</td>
+<td>Yes</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td>Smaller-sample check</td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<p>Every reported headline number comes from <strong>(1)</strong>, on the <strong>full data</strong>.</p>
+</div><div class="column" style="width:44%;">
+<div class="card card-blue">
+<p>1 · Time split, not random</p>
+<p><code>initial_time_split()</code> cuts by date: oldest 70% train, newest 30% test. Deterministic, no seed.</p>
 </div>
+<div class="card card-accent" style="margin-top:0.4em;">
+<p>2 · Visuals only</p>
+<p>A 700k-point scatter is an ink blob, so a few plots draw a reproducible <code>set.seed</code> sample (n ≈ 5-20k). Pixels only - never a reported metric.</p>
 </div>
-</div>
-</div></div>
-</section>
-<section id="task-1---the-results" class="slide level2">
-<h2>Task 1 - The results</h2>
-<div class="columns">
-<div class="column" style="width:50%;">
-<ul>
-<li>error of just <strong>a few minutes</strong></li>
-<li>explains <strong>~92%</strong> of variation</li>
-<li>random forest <strong>beats</strong> linear on all metrics</li>
-<li>kept model: <strong>random forest</strong></li>
-</ul>
-<p>→ recent usage <strong>predicts</strong> minutes</p>
-</div><div class="column" style="width:50%;">
-<div class="card card-accent">
-<p><span class="stat">2.74</span> <span class="stat-label">MAE · minutes</span><br><br> <span class="stat">3.86</span> <span class="stat-label">RMSE · minutes</span><br><br> <span class="stat">0.92</span> <span class="stat-label">R² · test</span></p>
+<div class="card card-red" style="margin-top:0.4em;">
+<p>3 · Robustness check</p>
+<p>Retrained on a small fraction on purpose: error barely moves (RMSE ~8.0 vs 7.9; Task 2 Acc 0.62 / AUC 0.67). Conclusions hold.</p>
 </div>
 </div></div>
 </section></section>
 <section>
-<section id="task-2---predicting-the-game-winner" class="title-slide slide level1 agenda-divider center">
-<h1>Task 2 - Predicting the game winner</h1>
+<section id="task-1---predicting-minutes-played" class="title-slide slide level1 agenda-divider center">
+<h1>Task 1 - Predicting minutes played</h1>
 <ul class="agenda-list">
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The data &amp; the journey</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The two questions</span>
+<ul class="agenda-subs">
+<li>
+Task 1 minutes
+</li>
+<li>
+Task 2 winner
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Data, cleaning &amp; EDA</span>
 <ul class="agenda-subs">
 <li>
 Raw dataset
@@ -633,134 +897,322 @@ Raw dataset
 Cleaning &amp; features
 </li>
 <li>
-Data split
-</li>
-</ul>
-</li>
-<li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Task 1 - Minutes played</span>
-<ul class="agenda-subs">
-<li>
-The question
+Chronological split
 </li>
 <li>
-Models used
-</li>
-<li>
-Results &amp; comparison
+Sampling
 </li>
 </ul>
 </li>
 <li class="active">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 2 - Game winner</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 1 - Minutes played</span>
 <ul class="agenda-subs">
 <li>
-The question
+EDA
 </li>
 <li>
-Models used
+Models
 </li>
 <li>
-Threshold analysis
+Comparison
 </li>
 <li>
-Results &amp; comparison
+Residuals
+</li>
+<li>
+Results
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Conclusions &amp; next steps</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Task 2 - Game winner</span>
+<ul class="agenda-subs">
+<li>
+EDA
+</li>
+<li>
+Models
+</li>
+<li>
+Baseline
+</li>
+<li>
+Threshold
+</li>
+<li>
+Comparison
+</li>
+<li>
+Results
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">05</span><span class="agenda-title">Conclusions &amp; next steps</span>
 </li>
 </ul>
 </section>
-<section id="task-2---the-question" class="slide level2">
-<h2>Task 2 - The question</h2>
+<section id="task-1---the-question" class="slide level2">
+<h2>Task 1 - The question</h2>
 <div class="columns">
-<div class="column" style="width:52%;">
+<div class="column" style="width:55%;">
 <blockquote>
-<p>Can we predict the <strong>winner</strong> before tip-off?</p>
+<p>How many minutes will a player log next game?</p>
 </blockquote>
-<ul>
-<li><strong>Classification</strong> — label <code>0 / 1</code></li>
-<li><code>home_win</code> = home team wins</li>
-<li><strong>pre-game</strong> info only</li>
-</ul>
-</div><div class="column fig-right" style="width:48%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Type</td>
+<td>Regression</td>
+</tr>
+<tr class="even">
+<td>Target</td>
+<td>numMinutes</td>
+</tr>
+<tr class="odd">
+<td>Example</td>
+<td>27.4 min</td>
+</tr>
+<tr class="even">
+<td>Use case</td>
+<td>rotation planning</td>
+</tr>
+<tr class="odd">
+<td>Inputs</td>
+<td>pre-game features only</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column" style="width:45%;">
+<div class="card card-accent">
+<p>Target</p>
+<p><span class="stat">numMinutes</span> <span class="stat-label">minutes · next game</span></p>
+</div>
+</div></div>
+</section>
+<section id="eda---minutes-played-task-1" class="slide level2">
+<h2>EDA - minutes played (Task 1)</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Observation</th>
+<th>Reading</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Spike at 0</td>
+<td>DNP, did not play</td>
+</tr>
+<tr class="even">
+<td>Broad spread</td>
+<td>roughly bell-shaped</td>
+</tr>
+<tr class="odd">
+<td>0 bar</td>
+<td>real data, kept</td>
+</tr>
+<tr class="even">
+<td>Shapes errors</td>
+<td>how we read residuals</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column fig-right" style="width:58%;">
 <div class="cell">
 <div class="cell-output-display">
 <div>
 <figure>
-<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-10-1.png" width="499"></p>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-9-1.png" width="537"></p>
 </figure>
 </div>
 </div>
 </div>
 </div></div>
 </section>
-<section id="task-2---how-the-analysis-evolved" class="slide level2">
-<h2>Task 2 - How the analysis evolved</h2>
-<div class="columns">
-<div class="column" style="width:55%;">
-<ol type="1">
-<li>baseline: home wins <strong>~59%</strong></li>
-<li>each team’s <strong>form</strong> + season win rate</li>
-<li>→ <strong>differentials</strong> (home − away)</li>
-<li><strong>logistic</strong> vs <strong>random forest</strong> + baseline</li>
-</ol>
-</div><div class="column" style="width:45%;">
-<div class="card card-red">
-<p><strong>Home-court advantage</strong></p>
-<p><span class="stat">58.7%</span> <span class="stat-label">games won at home</span></p>
-<p>the bar to beat</p>
-</div>
-</div></div>
-</section>
-<section id="task-2---models-used" class="slide level2">
-<h2>Task 2 - Models used</h2>
-<div class="columns">
-<div class="column" style="width:50%;">
-<p><strong>Three classifiers + baseline</strong></p>
-<ul>
-<li><strong>Logistic regression</strong> — interpretable</li>
-<li><strong>Decision tree</strong> — yes/no rules</li>
-<li><strong>Random forest</strong> — interactions</li>
-<li><strong>Naive baseline</strong> — always “home win”</li>
-</ul>
-<p>Same stratified <code>train / test</code> split.</p>
-</div><div class="column" style="width:50%;">
-<div class="card card-red">
-<p><strong>Baseline to beat</strong></p>
-<p><span class="stat">58.7%</span> <span class="stat-label">home-court advantage</span></p>
-</div>
-</div></div>
-</section>
-<section id="task-2---how-much-data-do-we-need" class="slide level2">
-<h2>Task 2 - How much data do we need?</h2>
-<div class="fig-card">
-<div class="cell" data-layout-align="center">
-<div class="cell-output-display">
-<div class="quarto-figure quarto-figure-center">
-<figure>
-<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-11-1.png" class="quarto-figure quarto-figure-center" width="960"></p>
-</figure>
-</div>
-</div>
-</div>
-</div>
-</section>
-<section id="task-2---the-signal" class="slide level2">
-<h2>Task 2 - The signal</h2>
+<section id="eda---minutes-by-player-role-task-1" class="slide level2">
+<h2>EDA - minutes by player role (Task 1)</h2>
 <div class="columns">
 <div class="column" style="width:42%;">
-<ul>
-<li>ranked by correlation + importance</li>
-<li>winner: <strong>differentials</strong>
-<ul>
-<li><code>diff_win_rate</code></li>
-<li><code>diff_win_season</code></li>
-<li><code>diff_score</code></li>
-</ul></li>
-</ul>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Insight</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Role separates time</td>
+<td>clear groups</td>
+</tr>
+<tr class="even">
+<td>Starters / bigs</td>
+<td>more minutes</td>
+</tr>
+<tr class="odd">
+<td>Leak-free</td>
+<td>usable predictor</td>
+</tr>
+<tr class="even">
+<td>DNPs excluded</td>
+<td>compare real time</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column fig-right" style="width:58%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-10-1.png" width="537"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="task-1---models-used" class="slide level2">
+<h2>Task 1 - Models used</h2>
+<div class="columns">
+<div class="column" style="width:50%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Linear regression</td>
+<td>interpretable baseline</td>
+</tr>
+<tr class="even">
+<td>Random forest</td>
+<td>non-linear, interactions</td>
+</tr>
+<tr class="odd">
+<td>Decision tree</td>
+<td>simple rules</td>
+</tr>
+</tbody>
+</table>
+<p>Pipeline: recipe, workflow, fit, evaluate.</p>
+</div><div class="column" style="width:50%;">
+<div class="card card-blue">
+<p>Rows used</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Set</th>
+<th style="text-align: right;">Rows</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Train (oldest 70%)</td>
+<td style="text-align: right;">516’451</td>
+</tr>
+<tr class="even">
+<td>Test (newest 30%)</td>
+<td style="text-align: right;">221’337</td>
+</tr>
+<tr class="odd">
+<td>Total</td>
+<td style="text-align: right;">737’788</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div></div>
+</section>
+<section id="task-1---what-drives-the-prediction" class="slide level2">
+<h2>Task 1 - What drives the prediction</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Driver</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>avg_min_last5</code></td>
+<td>dominates</td>
+</tr>
+<tr class="even">
+<td><code>avg_pts_last5</code></td>
+<td>recent scoring</td>
+</tr>
+<tr class="odd">
+<td><code>avg_fga_last5</code></td>
+<td>usage</td>
+</tr>
+<tr class="even">
+<td><code>played_last_game</code></td>
+<td>availability</td>
+</tr>
+</tbody>
+</table>
+<p>Recent minutes approximate the rotation role.</p>
+</div><div class="column fig-right" style="width:58%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-11-1.png" width="537"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="task-1---model-comparison" class="slide level2">
+<h2>Task 1 - Model comparison</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th style="text-align: right;">RMSE</th>
+<th style="text-align: right;">MAE</th>
+<th style="text-align: right;">R²</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Random forest</td>
+<td style="text-align: right;">7.89</td>
+<td style="text-align: right;">6.02</td>
+<td style="text-align: right;">0.62</td>
+</tr>
+<tr class="even">
+<td>Linear</td>
+<td style="text-align: right;">7.90</td>
+<td style="text-align: right;">5.86</td>
+<td style="text-align: right;">0.62</td>
+</tr>
+<tr class="odd">
+<td>Tree</td>
+<td style="text-align: right;">8.26</td>
+<td style="text-align: right;">6.28</td>
+<td style="text-align: right;">0.58</td>
+</tr>
+</tbody>
+</table>
+<p>Forest wins the error-sensitive metrics (RMSE 7.89, R² 0.62) and has cleaner residuals. <strong>We carry the random forest forward.</strong></p>
 </div><div class="column fig-right" style="width:58%;">
 <div class="cell">
 <div class="cell-output-display">
@@ -773,17 +1225,37 @@ Results &amp; comparison
 </div>
 </div></div>
 </section>
-<section id="task-2---threshold-analysis" class="slide level2">
-<h2>Task 2 - Threshold analysis</h2>
+<section id="task-1---residuals-linear-vs-forest" class="slide level2">
+<h2>Task 1 - Residuals: linear vs forest</h2>
 <div class="columns">
 <div class="column" style="width:42%;">
-<ul>
-<li>probability → <strong>threshold</strong> → label</li>
-<li>low t → catch more <strong>wins</strong></li>
-<li>high t → catch more <strong>losses</strong></li>
-<li>best accuracy near <strong>0.525</strong></li>
-</ul>
-<p>→ classes balanced → keep <code>0.50</code></p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Check</th>
+<th>Reading</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Cloud centred at 0</td>
+<td>low bias</td>
+</tr>
+<tr class="even">
+<td>No funnel</td>
+<td>even spread</td>
+</tr>
+<tr class="odd">
+<td>Spread ~8 min</td>
+<td>matches RMSE</td>
+</tr>
+<tr class="even">
+<td>Forest tighter</td>
+<td>lower bias</td>
+</tr>
+</tbody>
+</table>
+<p><em>How to read:</em> residual = actual − predicted; a shapeless band on 0 = unbiased. The forest sits a touch closer to 0 - the reason we keep it. <em>(Charts illustrative, from the reported error spread.)</em></p>
 </div><div class="column fig-right" style="width:58%;">
 <div class="cell">
 <div class="cell-output-display">
@@ -796,16 +1268,32 @@ Results &amp; comparison
 </div>
 </div></div>
 </section>
-<section id="task-2---model-comparison" class="slide level2">
-<h2>Task 2 - Model comparison</h2>
+<section id="task-1---residuals-error-distribution" class="slide level2">
+<h2>Task 1 - Residuals: error distribution</h2>
 <div class="columns">
 <div class="column" style="width:42%;">
-<ul>
-<li>compared on <strong>accuracy + ROC AUC</strong></li>
-<li>all <strong>beat</strong> the 59% baseline</li>
-<li>logistic ≈ forest</li>
-</ul>
-<p>→ keep <strong>logistic regression</strong> (interpretable)</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th style="text-align: right;">Bias</th>
+<th style="text-align: right;">RMSE</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Linear</td>
+<td style="text-align: right;">-0.64</td>
+<td style="text-align: right;">7.90</td>
+</tr>
+<tr class="even">
+<td>Forest</td>
+<td style="text-align: right;">-0.34</td>
+<td style="text-align: right;">7.89</td>
+</tr>
+</tbody>
+</table>
+<p>Both are roughly symmetric around 0, but the <strong>forest is less biased and more concentrated</strong> - the visual reason we carry it forward. <em>How to read:</em> centred on 0 = unbiased; width ≈ RMSE.</p>
 </div><div class="column fig-right" style="width:58%;">
 <div class="cell">
 <div class="cell-output-display">
@@ -818,29 +1306,61 @@ Results &amp; comparison
 </div>
 </div></div>
 </section>
-<section id="task-2---the-results" class="slide level2">
-<h2>Task 2 - The results</h2>
+<section id="task-1---the-results" class="slide level2">
+<h2>Task 1 - The results</h2>
 <div class="columns">
 <div class="column" style="width:50%;">
-<ul>
-<li><strong>beats</strong> the 58.7% baseline</li>
-<li>catches most home wins</li>
-<li>logistic ≈ random forest</li>
-<li>kept model: <strong>logistic regression</strong></li>
-</ul>
-<p>→ the <strong>signal</strong> carries it, not the model</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Error</td>
+<td>a few minutes</td>
+</tr>
+<tr class="even">
+<td>Variation explained</td>
+<td>~62%</td>
+</tr>
+<tr class="odd">
+<td>Best</td>
+<td>random forest</td>
+</tr>
+<tr class="even">
+<td>Kept model</td>
+<td>random forest</td>
+</tr>
+</tbody>
+</table>
+<p>Error is concentrated on <strong>DNPs</strong> (0-min rows): RMSE ~11 min, over-predicted. Active players: RMSE ~7 min.</p>
+<p>Smaller-sample check (14k-row train): RMSE 8.04 vs 7.90 - stable.</p>
 </div><div class="column" style="width:50%;">
-<div class="card card-blue">
-<p><span class="stat">~65%</span> <span class="stat-label">accuracy · test</span><br><br> <span class="stat">0.69</span> <span class="stat-label">ROC AUC</span><br><br> <span class="stat">58.7%</span> <span class="stat-label">baseline · beaten</span></p>
+<div class="card card-accent">
+<p><span class="stat">6.02</span> <span class="stat-label">MAE · minutes</span><br><br> <span class="stat">7.89</span> <span class="stat-label">RMSE · minutes</span><br><br> <span class="stat">0.62</span> <span class="stat-label">R² · test</span></p>
 </div>
 </div></div>
 </section></section>
 <section>
-<section id="conclusions-next-steps" class="title-slide slide level1 agenda-divider center">
-<h1>Conclusions &amp; next steps</h1>
+<section id="task-2---predicting-the-game-winner" class="title-slide slide level1 agenda-divider center">
+<h1>Task 2 - Predicting the game winner</h1>
 <ul class="agenda-list">
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The data &amp; the journey</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The two questions</span>
+<ul class="agenda-subs">
+<li>
+Task 1 minutes
+</li>
+<li>
+Task 2 winner
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Data, cleaning &amp; EDA</span>
 <ul class="agenda-subs">
 <li>
 Raw dataset
@@ -849,43 +1369,531 @@ Raw dataset
 Cleaning &amp; features
 </li>
 <li>
-Data split
+Chronological split
+</li>
+<li>
+Sampling
 </li>
 </ul>
 </li>
 <li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Task 1 - Minutes played</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 1 - Minutes played</span>
 <ul class="agenda-subs">
 <li>
-The question
+EDA
 </li>
 <li>
-Models used
+Models
 </li>
 <li>
-Results &amp; comparison
-</li>
-</ul>
-</li>
-<li class="">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 2 - Game winner</span>
-<ul class="agenda-subs">
-<li>
-The question
+Comparison
 </li>
 <li>
-Models used
+Residuals
 </li>
 <li>
-Threshold analysis
-</li>
-<li>
-Results &amp; comparison
+Results
 </li>
 </ul>
 </li>
 <li class="active">
-<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Conclusions &amp; next steps</span>
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Task 2 - Game winner</span>
+<ul class="agenda-subs">
+<li>
+EDA
+</li>
+<li>
+Models
+</li>
+<li>
+Baseline
+</li>
+<li>
+Threshold
+</li>
+<li>
+Comparison
+</li>
+<li>
+Results
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">05</span><span class="agenda-title">Conclusions &amp; next steps</span>
+</li>
+</ul>
+</section>
+<section id="task-2---the-question" class="slide level2">
+<h2>Task 2 - The question</h2>
+<div class="columns">
+<div class="column" style="width:52%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Type</td>
+<td>Classification</td>
+</tr>
+<tr class="even">
+<td>Target</td>
+<td>home_win (0 / 1)</td>
+</tr>
+<tr class="odd">
+<td>Inputs</td>
+<td>pre-game info only</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column fig-right" style="width:48%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-16-1.png" width="499"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="eda---home-court-advantage-task-2" class="slide level2">
+<h2>EDA - home-court advantage (Task 2)</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Observation</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Home win rate</td>
+<td>58.7%</td>
+</tr>
+<tr class="even">
+<td>Two decades</td>
+<td>stable near 60%</td>
+</tr>
+<tr class="odd">
+<td>COVID era</td>
+<td>drops to ~53%</td>
+</tr>
+<tr class="even">
+<td>Effect</td>
+<td>motivates the target</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column fig-right" style="width:58%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-17-1.png" width="537"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="eda---what-predicts-a-win-task-2" class="slide level2">
+<h2>EDA - what predicts a win (Task 2)</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Finding</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Differentials lead</td>
+<td><code>diff_win_rate</code>, <code>diff_win_season</code></td>
+</tr>
+<tr class="even">
+<td>Scoring volume</td>
+<td>weak alone</td>
+</tr>
+<tr class="odd">
+<td>Ceiling</td>
+<td>no feature beats ~0.30</td>
+</tr>
+<tr class="even">
+<td>Takeaway</td>
+<td>NBA games are noisy</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column fig-right" style="width:58%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-18-1.png" width="537"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="task-2---models-used" class="slide level2">
+<h2>Task 2 - Models used</h2>
+<div class="columns">
+<div class="column" style="width:50%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Logistic regression</td>
+<td>interpretable</td>
+</tr>
+<tr class="even">
+<td>Decision tree</td>
+<td>yes/no rules</td>
+</tr>
+<tr class="odd">
+<td>Random forest</td>
+<td>interactions</td>
+</tr>
+<tr class="even">
+<td>Baseline</td>
+<td>control / sanity check</td>
+</tr>
+</tbody>
+</table>
+<p>Same chronological train / test split. The <strong>baseline</strong> uses <em>no features</em> - it always predicts “home win”. Every real model must beat it to prove it learned something.</p>
+</div><div class="column" style="width:50%;">
+<div class="card card-red">
+<p>Rows used</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Set</th>
+<th style="text-align: right;">Rows</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Train (oldest 70%)</td>
+<td style="text-align: right;">20’751</td>
+</tr>
+<tr class="even">
+<td>Test (newest 30%)</td>
+<td style="text-align: right;">8’895</td>
+</tr>
+<tr class="odd">
+<td>Total</td>
+<td style="text-align: right;">29’646</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div></div>
+</section>
+<section id="task-2---the-baseline-we-beat" class="slide level2">
+<h2>Task 2 - The baseline we beat</h2>
+<div class="columns">
+<div class="column" style="width:54%;">
+<p>Before any “real” model, we fix the bar to clear: a <strong>naive majority-class baseline</strong>.</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Aspect</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>What</td>
+<td>always predicts the most common class</td>
+</tr>
+<tr class="even">
+<td>Class</td>
+<td>“home win” (home wins ~59% of games)</td>
+</tr>
+<tr class="odd">
+<td>Inputs</td>
+<td>none - it ignores every feature</td>
+</tr>
+<tr class="even">
+<td>Role</td>
+<td>control: the bar every model must beat</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Computed, not hard-coded:</strong> its accuracy comes from the real train / test split, so it can never drift from the data.</p>
+</div><div class="column" style="width:46%;">
+<div class="card card-accent">
+<p><span class="stat">56%</span> <span class="stat-label">baseline accuracy · test</span></p>
+</div>
+<div class="card card-blue" style="margin-top:0.6em;">
+<p>ROC AUC = 0.5</p>
+<p>A single constant class has no probability ranking, so its ROC curve is exactly the diagonal. Every real model should sit above it.</p>
+</div>
+</div></div>
+</section>
+<section id="task-2---threshold-analysis" class="slide level2">
+<h2>Task 2 - Threshold analysis</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Threshold</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Low</td>
+<td>catch more wins</td>
+</tr>
+<tr class="even">
+<td>High</td>
+<td>catch more losses</td>
+</tr>
+<tr class="odd">
+<td>0.525</td>
+<td>best accuracy</td>
+</tr>
+<tr class="even">
+<td>0.50</td>
+<td>balanced default</td>
+</tr>
+</tbody>
+</table>
+</div><div class="column fig-right" style="width:58%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-19-1.png" width="537"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="task-2---model-comparison" class="slide level2">
+<h2>Task 2 - Model comparison</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th style="text-align: right;">Acc</th>
+<th style="text-align: right;">AUC</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Logistic</td>
+<td style="text-align: right;">0.64</td>
+<td style="text-align: right;">0.68</td>
+</tr>
+<tr class="even">
+<td>Random forest</td>
+<td style="text-align: right;">0.63</td>
+<td style="text-align: right;">0.67</td>
+</tr>
+<tr class="odd">
+<td>Tree</td>
+<td style="text-align: right;">0.63</td>
+<td style="text-align: right;">0.65</td>
+</tr>
+<tr class="even">
+<td>Baseline</td>
+<td style="text-align: right;">0.56</td>
+<td style="text-align: right;">–</td>
+</tr>
+</tbody>
+</table>
+<p>All beat the baseline. We keep logistic.</p>
+</div><div class="column fig-right" style="width:58%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-20-1.png" width="537"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="task-2---errors-vs-the-baseline" class="slide level2">
+<h2>Task 2 - Errors vs the baseline</h2>
+<div class="columns">
+<div class="column" style="width:42%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Model</th>
+<th style="text-align: right;">Accuracy</th>
+<th style="text-align: right;">Errors</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Logistic</td>
+<td style="text-align: right;">0.635</td>
+<td style="text-align: right;">3’245</td>
+</tr>
+<tr class="even">
+<td>Random forest</td>
+<td style="text-align: right;">0.633</td>
+<td style="text-align: right;">3’265</td>
+</tr>
+<tr class="odd">
+<td>Baseline</td>
+<td style="text-align: right;">0.560</td>
+<td style="text-align: right;">3’915</td>
+</tr>
+</tbody>
+</table>
+<p>The <strong>baseline</strong> is our control: predict “home win” every time, no features. On 8’895 test games, logistic makes ~670 fewer errors - that gap is the signal the features add.</p>
+</div><div class="column fig-right" style="width:58%;">
+<div class="cell">
+<div class="cell-output-display">
+<div>
+<figure>
+<p><img data-src="presentation_files/figure-revealjs/unnamed-chunk-21-1.png" width="537"></p>
+</figure>
+</div>
+</div>
+</div>
+</div></div>
+</section>
+<section id="task-2---the-results" class="slide level2">
+<h2>Task 2 - The results</h2>
+<div class="columns">
+<div class="column" style="width:50%;">
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Metric</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Accuracy</td>
+<td>~64%</td>
+</tr>
+<tr class="even">
+<td>ROC AUC</td>
+<td>0.68</td>
+</tr>
+<tr class="odd">
+<td>Baseline</td>
+<td>56%, beaten</td>
+</tr>
+<tr class="even">
+<td>Kept model</td>
+<td>logistic regression</td>
+</tr>
+</tbody>
+</table>
+<p>The signal carries it, not the model. Smaller-sample check (3.5k-game train): Acc 0.62 / AUC 0.67 - stable.</p>
+</div><div class="column" style="width:50%;">
+<div class="card card-blue">
+<p><span class="stat">63.5%</span> <span class="stat-label">accuracy · test</span><br><br> <span class="stat">0.68</span> <span class="stat-label">ROC AUC</span><br><br> <span class="stat">56%</span> <span class="stat-label">baseline · beaten</span></p>
+</div>
+</div></div>
+</section></section>
+<section>
+<section id="conclusions-next-steps" class="title-slide slide level1 agenda-divider center">
+<h1>Conclusions &amp; next steps</h1>
+<ul class="agenda-list">
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">01</span><span class="agenda-title">The two questions</span>
+<ul class="agenda-subs">
+<li>
+Task 1 minutes
+</li>
+<li>
+Task 2 winner
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">02</span><span class="agenda-title">Data, cleaning &amp; EDA</span>
+<ul class="agenda-subs">
+<li>
+Raw dataset
+</li>
+<li>
+Cleaning &amp; features
+</li>
+<li>
+Chronological split
+</li>
+<li>
+Sampling
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">03</span><span class="agenda-title">Task 1 - Minutes played</span>
+<ul class="agenda-subs">
+<li>
+EDA
+</li>
+<li>
+Models
+</li>
+<li>
+Comparison
+</li>
+<li>
+Residuals
+</li>
+<li>
+Results
+</li>
+</ul>
+</li>
+<li class="">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">04</span><span class="agenda-title">Task 2 - Game winner</span>
+<ul class="agenda-subs">
+<li>
+EDA
+</li>
+<li>
+Models
+</li>
+<li>
+Baseline
+</li>
+<li>
+Threshold
+</li>
+<li>
+Comparison
+</li>
+<li>
+Results
+</li>
+</ul>
+</li>
+<li class="active">
+<img class="ball" src="Resources/basketball.png"><span class="agenda-num">05</span><span class="agenda-title">Conclusions &amp; next steps</span>
 </li>
 </ul>
 </section>
@@ -894,25 +1902,66 @@ Results &amp; comparison
 <div class="columns">
 <div class="column" style="width:50%;">
 <div class="card card-accent">
-<p><strong>Task 1 · minutes</strong></p>
-<p>predicted within <strong>a few minutes</strong> — recent usage wins</p>
+<p>Task 1 · minutes</p>
+<p>Recent usage predicts minutes within a few minutes of error.</p>
 </div>
 </div><div class="column" style="width:50%;">
 <div class="card card-blue">
-<p><strong>Task 2 · winner</strong></p>
-<p><strong>above</strong> the 59% baseline — <em>differentials</em> win</p>
+<p>Task 2 · winner</p>
+<p>Differentials lift accuracy above the 56% control baseline.</p>
 </div>
 </div></div>
-<p>→ <strong>respect the pre-game scenario</strong>, let the <em>differences</em> talk.</p>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Task</th>
+<th>Best model</th>
+<th>Headline</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1 minutes</td>
+<td>Random forest</td>
+<td>RMSE 7.89, R² 0.62</td>
+</tr>
+<tr class="even">
+<td>2 winner</td>
+<td>Logistic regression</td>
+<td>Acc 64%, AUC 0.68</td>
+</tr>
+</tbody>
+</table>
+<p>Respect the pre-game scenario, let the differences talk.</p>
 </section>
 <section id="future-improvements" class="slide level2">
 <h2>Future improvements</h2>
-<ul>
-<li><strong>tune</strong> hyper-parameters</li>
-<li>add <strong>availability / injuries</strong></li>
-<li>model the <strong>score margin</strong></li>
-<li><strong>calibrate</strong> win probabilities</li>
-</ul>
+<table class="caption-top">
+<thead>
+<tr class="header">
+<th>Direction</th>
+<th>Idea</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Tuning</td>
+<td>hyper-parameters</td>
+</tr>
+<tr class="even">
+<td>Context</td>
+<td>availability, injuries</td>
+</tr>
+<tr class="odd">
+<td>Target</td>
+<td>score margin</td>
+</tr>
+<tr class="even">
+<td>Probabilities</td>
+<td>calibration</td>
+</tr>
+</tbody>
+</table>
 </section>
 <section id="section-1" class="slide level2 cover" data-menu-title="Thanks" data-background-opacity="0.55">
 <h2></h2>
@@ -925,8 +1974,8 @@ Results &amp; comparison
 </div>
 <div class="cover-text">
 <p class="cover-title">
-THANK <span class="cover-accent">YOU</span>
-</p>
+</p><p>THANK <span class="cover-accent">YOU</span></p>
+<p></p>
 </div>
 </div>
 

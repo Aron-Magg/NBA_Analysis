@@ -48,10 +48,9 @@ _freeze/
 *.pdf
 *.docx
 *.log
-Output/figures/*
 
 # -------------------------
-# Keep deliverables visible (report, HTML, presentation)
+# Keep deliverables visible (report, HTML, presentation, Output figures)
 # so they are included in the downloadable ZIP archive
 # -------------------------
 !Main.nb.html
@@ -59,6 +58,10 @@ Output/figures/*
 !presentation.html
 !presentation_files/
 !presentation_files/**
+!presentation.log
+!presentation.pdf
+!Output/
+!Output/**
 !References/
 !References/*.pdf
 
@@ -101,7 +104,8 @@ Thumbs.db
 .positai
 
 # =========================
-# Local project outputs
+# Vendored R libraries (superseded by renv) and backup files
 # =========================
-
-.Rproj.user/
+.Rlib/
+.Rlib_fast/
+*.bak

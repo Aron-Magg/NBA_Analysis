@@ -1,0 +1,341 @@
+/*-- scss:defaults --*/
+// ============================================================================
+//  NBA ANALYSIS - dark, modern presentation theme (Quarto reveal.js)
+//  Uses the official NBA palette as much as possible:
+//    - NBA red   #C8102E   - NBA blue  #1D428A   - basketball orange #EE6730
+//  Modern look: rounded "card" panels, soft shadows, an agenda/index with a
+//  basketball pointer, and a court background with a slight zoom.
+// ============================================================================
+
+$nba-red:    #C8102E;   // official NBA red
+$nba-blue:   #1D428A;   // official NBA blue
+$nba-orange: #EE6730;   // basketball / accent orange
+$nba-blue-l: #3b6fd4;   // lighter blue for text accents on dark
+$nba-ink:    #f5f7fa;   // light body text
+$nba-muted:  #aeb6c2;   // muted grey
+$nba-bg:     #0a0d14;   // near-black slide background
+$nba-rule:   #2a3342;   // subtle dark rules
+$nba-card:   rgba(20, 28, 44, 0.72); // translucent card on the court bg
+
+$body-bg:    $nba-bg;
+$body-color: $nba-ink;
+$presentation-heading-color: $nba-ink;
+$link-color: $nba-orange;
+$selection-bg: rgba(238, 103, 48, 0.32);
+
+$presentation-font-size-root: 30px;
+$presentation-heading-font-weight: 800;
+$presentation-heading-line-height: 1.08;
+
+/*-- scss:rules --*/
+
+.reveal { background: $nba-bg; color: $nba-ink; }
+
+// Slight zoom on the court background so a single image fills the frame
+// without needing to duplicate / tile it.
+.reveal .backgrounds,
+.reveal .slide-background-content {
+  transform: scale(1.08);
+  transform-origin: center center;
+}
+
+// ---- Headings: bold, with a red->blue underline (NBA colours) --------------
+.reveal h1, .reveal h2 {
+  color: $nba-ink;
+  text-transform: uppercase;
+  letter-spacing: 0.012em;
+  font-weight: 800;
+}
+.reveal h2::after {
+  content: "";
+  display: block;
+  width: 2.6em;
+  height: 5px;
+  margin-top: 0.28em;
+  border-radius: 999px;
+  background: linear-gradient(90deg, $nba-red 0%, $nba-blue 100%);
+}
+.reveal h3 { color: $nba-orange; font-weight: 700; }
+
+.reveal strong { color: $nba-orange; }
+.reveal em { color: $nba-blue-l; font-style: normal; }
+
+// ---- Lists ------------------------------------------------------------------
+.reveal ul { line-height: 1.5; }
+.reveal ul li::marker { color: $nba-red; }
+.reveal ol li::marker { color: $nba-blue-l; }
+
+// ---- Modern rounded "card" panels ------------------------------------------
+.reveal .card {
+  background: $nba-card;
+  border: 1px solid $nba-rule;
+  border-radius: 16px;
+  padding: 0.7em 1em;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+.reveal .card-accent { border-top: 4px solid $nba-orange; }
+.reveal .card-red    { border-top: 4px solid $nba-red; }
+.reveal .card-blue   { border-top: 4px solid $nba-blue; }
+
+// Pills / chips for grouped feature categories.
+.reveal .chip {
+  display: inline-block;
+  padding: 0.12em 0.7em;
+  margin: 0.15em 0.2em;
+  border-radius: 999px;
+  font-size: 0.72em;
+  background: rgba(238, 103, 48, 0.16);
+  border: 1px solid rgba(238, 103, 48, 0.5);
+  color: $nba-ink;
+}
+.reveal .chip-blue { background: rgba(29, 66, 138, 0.28); border-color: rgba(59, 111, 212, 0.7); }
+.reveal .chip-red  { background: rgba(200, 16, 46, 0.20);  border-color: rgba(200, 16, 46, 0.7); }
+
+// Big stat number for results slides.
+.reveal .stat { font-size: 2.0em; font-weight: 800; color: $nba-orange; line-height: 1; }
+.reveal .stat-label { font-size: 0.7em; color: $nba-muted; text-transform: uppercase; letter-spacing: 0.04em; }
+
+// ---- Blockquote: red accent on a translucent card --------------------------
+.reveal blockquote {
+  border-left: 4px solid $nba-red;
+  background: $nba-card;
+  border-radius: 12px;
+  padding: 0.5em 1em;
+  font-style: normal;
+  color: $nba-ink;
+  box-shadow: none;
+  width: 100%;
+}
+
+// ---- Tables -----------------------------------------------------------------
+// Tables sit on the same translucent CARD as the charts (.fig-card look), so
+// they never blend into the court background: rounded corners, orange top
+// rule, soft shadow.
+.reveal table {
+  margin: 0.5em auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  color: $nba-ink;
+  background: $nba-card;
+  border: 1px solid $nba-rule;
+  border-top: 4px solid $nba-orange;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+}
+.reveal table th { background: transparent; color: $nba-ink; border-bottom: 2px solid $nba-orange; }
+.reveal table td, .reveal table th { padding: 0.34em 0.8em; border: none; }
+.reveal table tr { border-bottom: 1px solid $nba-rule; }
+.reveal table tr:last-child { border-bottom: none; }
+
+// ---- Code -------------------------------------------------------------------
+.reveal code { color: $nba-orange; }
+.reveal pre { box-shadow: none; border: 1px solid $nba-rule; background: rgba(0, 0, 0, 0.4); border-radius: 12px; }
+
+// ---- Footer / page numbers --------------------------------------------------
+.reveal .footer { color: $nba-muted; font-size: 0.45em; }
+.reveal .footer:empty { display: none; }
+.reveal .slide-number { color: $nba-orange; font-weight: 700; }
+
+// Discreet logo mark on content slides.
+.reveal .slide-logo { max-height: 5% !important; opacity: 0.92; }
+
+// Remove the slide-navigation menu entirely (hamburger button + panel).
+.reveal .slide-menu-button,
+.slide-menu-button,
+.reveal-viewport .slide-menu,
+.slide-menu,
+.slide-menu-overlay { display: none !important; }
+
+// ---- Two-column content + figure pattern -----------------------------------
+// Used on every analysis slide: text on the LEFT, figure on the RIGHT.
+// Quarto's base stylesheet ships `div.columns{display:initial}` +
+// `div.column{display:inline-block}`, which makes the two columns STACK
+// vertically (figure ends up UNDER the text). We force a real flex row here so
+// the text stays LEFT and the chart sits to its RIGHT.
+.reveal .columns {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap;
+  align-items: flex-start;          // pin text to the top, never under the figure
+  gap: min(4vw, 1.5em);
+}
+.reveal .columns > .column {
+  display: block !important;         // override Quarto's inline-block
+  min-width: 0;                      // let columns shrink instead of overflowing
+  flex: 0 1 auto;                    // honour the per-column inline width (e.g. 42% / 58%)
+}
+
+// Every chart sits on a translucent CARD (same look as the important-text
+// cards) so it never blends into the court background.
+.reveal .fig-right,
+.reveal .fig-card {
+  background: $nba-card;
+  border: 1px solid $nba-rule;
+  border-top: 4px solid $nba-orange;
+  border-radius: 16px;
+  padding: 0.5em 0.6em;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(2px);
+}
+.reveal .fig-right p { margin: 0; }
+// Cap the figure height so a chart can never overflow the slide from the
+// bottom; it scales down to fit and stays inside its right-hand card.
+.reveal .fig-right img,
+.reveal .fig-card img {
+  border-radius: 10px;
+  margin: 0;
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+  object-fit: contain;
+}
+// Smaller default body text on analysis slides keeps text + figure on one screen.
+.reveal section .columns { font-size: 0.92em; }
+
+// ============================================================================
+//  COVER SLIDE - logo on the LEFT (40px from the edge), divider, text right.
+// ============================================================================
+.reveal section.cover { text-align: left; }
+
+.cover-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;   // push everything to the left
+  gap: 2.0em;
+  height: 100%;
+  padding-left: 40px;            // exactly 40px before the NBA logo
+  box-sizing: border-box;
+}
+
+.cover-logo img {
+  width: 340px;
+  height: auto;
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.7));
+}
+
+.cover-divider {
+  width: 3px;
+  align-self: stretch;
+  margin: 2.4em 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, $nba-red 0%, $nba-blue 100%);
+}
+
+.cover-text { max-width: 12em; }
+.cover-title {
+  color: $nba-ink;
+  text-transform: uppercase;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  font-size: 2.1em;
+  line-height: 1.04;
+  margin: 0;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+}
+.cover-accent { color: $nba-orange; }
+.cover-sub { color: $nba-muted; font-weight: 400; font-size: 0.85em; margin-top: 0.4em; text-shadow: 0 1px 4px rgba(0,0,0,0.7); }
+.cover-authors { color: $nba-ink; font-size: 0.7em; line-height: 1.55; margin-top: 1.0em; text-shadow: 0 1px 4px rgba(0,0,0,0.7); }
+
+.reveal section.cover .footer { display: none; }
+.reveal section.cover > h2 { display: none; }
+.reveal section.cover > h2::after { content: none; }
+
+// ============================================================================
+//  AGENDA / INDEX - reused before each chapter, with a basketball pointer.
+//  All rows stay perfectly aligned; only the chapter we are entering is
+//  highlighted. The basketball protrudes OUTSIDE the alignment (to the left),
+//  as an extra marker that never shifts the text.
+// ============================================================================
+.reveal section.agenda { text-align: left; }
+
+.agenda-list {
+  list-style: none;
+  margin: 0.2em 0 0 0;
+  padding: 0;
+  padding-left: 1.6em;   // reserve room on the left so the ball can protrude
+}
+.agenda-list li {
+  position: relative;     // anchor for the protruding ball
+  display: flex;
+  flex-wrap: wrap;        // allow sub-chapters to drop to a new line
+  align-items: center;
+  gap: 0.5em;
+  font-size: 1.0em;
+  font-weight: 700;
+  padding: 0.22em 0.2em;
+  color: $nba-muted;      // every row uses the SAME colour by default
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  transition: color 0.2s ease;
+}
+.agenda-list li .agenda-num {
+  color: $nba-blue-l;
+  font-weight: 800;
+  min-width: 1.4em;
+}
+.agenda-list li .agenda-title { flex: 0 0 auto; }
+
+// Sub-chapters: indented chips under the chapter, full width on a new line.
+.agenda-subs {
+  list-style: none;
+  flex: 1 0 100%;
+  margin: 0.15em 0 0 2.0em;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+.agenda-subs li {
+  all: unset;
+  font-size: 0.6em;
+  font-weight: 500;
+  color: $nba-muted;
+  padding: 0.05em 0.6em;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+// The basketball pointer is absolutely positioned to the LEFT of the row, so
+// it sits outside the text alignment and does not move the titles.
+.agenda-list li .ball {
+  position: absolute;
+  left: -1.5em;
+  top: 50%;
+  transform: translateY(-50%) scale(0.6);
+  width: 1.05em;
+  height: 1.05em;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  pointer-events: none;
+}
+// Only the chapter we are entering is highlighted; all others stay identical.
+.agenda-list li.active { color: $nba-ink; }
+.agenda-list li.active .agenda-num { color: $nba-orange; }
+.agenda-list li.active .ball {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+.agenda-list li.active .agenda-subs li {
+  color: $nba-ink;
+  border-color: rgba(238, 103, 48, 0.55);
+}
+
+// Chapter-divider slides: the chapter title on top, the agenda recap below
+// with the basketball pointer on the active chapter.
+.reveal section.agenda-divider { text-align: left; }
+.reveal section.agenda-divider h1 {
+  font-size: 1.5em;
+  color: $nba-ink;
+  margin-bottom: 0.4em;
+}
+.reveal section.agenda-divider h1::after {
+  content: "";
+  display: block;
+  width: 2.6em;
+  height: 5px;
+  margin-top: 0.25em;
+  border-radius: 999px;
+  background: linear-gradient(90deg, $nba-red 0%, $nba-blue 100%);
+}

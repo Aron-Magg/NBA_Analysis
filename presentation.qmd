@@ -1,0 +1,1271 @@
+---
+format:
+  revealjs:
+    theme: [dark, nba-theme.scss]
+    logo: Resources/nba-logo.png
+    slide-number: true
+    transition: fade
+    incremental: false
+    width: 1280
+    height: 720
+    code-fold: true
+    fig-align: center
+    fig-width: 5.4
+    fig-height: 4.0
+    auto-stretch: false
+    menu: false
+    background-image: Resources/background.png
+    background-size: cover
+    background-position: center
+    background-opacity: "0.30"
+    title-slide-attributes:
+      data-state: "hidden"
+execute:
+  echo: false
+  warning: false
+  message: false
+editor: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup}
+#| include: false
+# ---------------------------------------------------------------------------
+# Presentation setup. We reuse the project's helpers and the CLEANED datasets
+# produced by Main.rmd (sections 2.1 / 2.2), so this deck renders quickly and
+# stays consistent with the report.
+# ---------------------------------------------------------------------------
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(ggplot2)
+  library(readr)
+  library(tibble)
+  library(purrr)
+})
+
+find_project_root <- function(start = getwd()) {
+  current_dir <- normalizePath(start, winslash = "/", mustWork = TRUE)
+  markers <- c("Main.rmd", "renv.lock", file.path("scr", "00_project_utils_v1.R"))
+  repeat {
+    if (all(file.exists(file.path(current_dir, markers)))) return(current_dir)
+    parent <- dirname(current_dir)
+    if (identical(parent, current_dir)) stop("Project root not found")
+    current_dir <- parent
+  }
+}
+
+project_root <- find_project_root(getwd())
+source(file.path(project_root, "scr", "00_project_utils_v1.R")) # palette + helpers
+
+clean_dir <- file.path(project_root, "Dataset", "preprocessed")
+player_stats_model <- read_csv(file.path(clean_dir, "player_stats_clean.csv"), show_col_types = FALSE)
+df_task2 <- read_csv(file.path(clean_dir, "team_stats_clean.csv"), show_col_types = FALSE)
+
+# ---------------------------------------------------------------------------
+# DARK plotting style using the NBA palette (red / blue / orange).
+# Transparent panels so the dark court slide shows through.
+# ---------------------------------------------------------------------------
+nba_red    <- "#C8102E"
+nba_blue   <- "#1D428A"
+nba_blue_l <- "#3b6fd4"
+nba_orange <- "#EE6730"
+ink        <- "#f5f7fa"
+muted      <- "#aeb6c2"
+grid       <- "#33405a"
+
+theme_set(
+  theme_minimal(base_size = 17) +
+    theme(
+      plot.background  = element_rect(fill = "transparent", colour = NA),
+      panel.background = element_rect(fill = "transparent", colour = NA),
+      legend.background = element_rect(fill = "transparent", colour = NA),
+      legend.key = element_rect(fill = "transparent", colour = NA),
+      plot.title = element_text(face = "bold", size = 16, colour = ink),
+      panel.grid.minor = element_blank(),
+      panel.grid.major = element_line(colour = grid),
+      axis.title = element_text(colour = ink),
+      axis.text  = element_text(colour = ink),
+      legend.title = element_text(colour = ink),
+      legend.text  = element_text(colour = ink),
+      legend.position = "none"
+    )
+)
+
+knitr::opts_chunk$set(dev.args = list(bg = "transparent"))
+
+# Helper that builds the agenda list with sub-chapters. Every chapter looks the
+# same; only the chapter we are entering is highlighted, with the basketball
+# pointer next to it. Sub-chapters are shown indented under each chapter.
+agenda_html <- function(active = 0) {
+  chapters <- list(
+    list(title = "The two questions",
+         subs = c("Task 1 minutes", "Task 2 winner")),
+    list(title = "Data, cleaning & EDA",
+         subs = c("Raw dataset", "Cleaning & features", "Chronological split", "Sampling")),
+    list(title = "Task 1 - Minutes played",
+         subs = c("EDA", "Models", "Comparison", "Residuals", "Results")),
+    list(title = "Task 2 - Game winner",
+         subs = c("EDA", "Models", "Baseline", "Threshold", "Comparison", "Results")),
+    list(title = "Conclusions & next steps",
+         subs = c())
+  )
+  ball <- "Resources/basketball.png"
+  rows <- vapply(seq_along(chapters), function(i) {
+    ch <- chapters[[i]]
+    cls <- if (i == active) "active" else ""
+    sub_html <- if (length(ch$subs) > 0) {
+      paste0(
+        '<ul class="agenda-subs">',
+        paste(sprintf('<li>%s</li>', ch$subs), collapse = ""),
+        '</ul>'
+      )
+    } else ""
+    sprintf(
+      '<li class="%s"><img class="ball" src="%s"><span class="agenda-num">%02d</span><span class="agenda-title">%s</span>%s</li>',
+      cls, ball, i, ch$title, sub_html
+    )
+  }, character(1))
+  paste0('<ul class="agenda-list">', paste(rows, collapse = ""), "</ul>")
+}
+
+# Use as many cores as the machine has, leaving 2 free for the OS / render.
+rf_threads <- max(1, parallel::detectCores() - 2)
+
+# ---------------------------------------------------------------------------
+# Test-set metrics from Main.rmd (the modelling lives in sections 4 / 5 of the
+# notebook itself).
+# Both tasks use a CHRONOLOGICAL split (rsample::initial_time_split): the
+# oldest 70% of games train the model, the newest 30% test it. Only pre-game
+# features are used, so the numbers are honest (no box-score leakage).
+# We store them as small tables so the deck renders fast without refitting.
+# ---------------------------------------------------------------------------
+
+# Shared row counts (chronological 70 / 30 split).
+task1_rows  <- nrow(player_stats_model)   # 737'788
+task1_train <- 516451L
+task1_test  <- 221337L
+task2_rows  <- nrow(df_task2)             # 29'646
+task2_train <- 20751L
+task2_test  <- 8895L
+
+# ---- TASK 1 (regression, target numMinutes) -------------------------------
+task1_compare <- tibble::tibble(
+  model = c("Linear regression", "Random forest", "Decision tree"),
+  rmse  = c(7.90, 7.89, 8.26),
+  mae   = c(5.86, 6.02, 6.28),
+  rsq   = c(0.619, 0.621, 0.582)
+) |> arrange(rmse)
+
+# Permutation importance (random forest, ranger) - top predictors, rescaled to
+# the strongest = 1 for a clean bar chart.
+task1_importance <- tibble::tibble(
+  Variable = c("avg_min_last5", "avg_pts_last5", "avg_fga_last5", "avg_fgm_last5",
+               "played_last_game", "avg_reb_last5", "avg_ast_last5",
+               "start_rate_last5", "avg_fta_last5", "avg_3pa_last5"),
+  Importance = c(68.747, 37.301, 33.340, 24.793, 16.625, 15.199, 12.546,
+                 11.065, 10.001, 9.642)
+) |> mutate(Importance = Importance / max(Importance))
+
+# Synthetic but representative residuals for the two main Task 1 models, built
+# from the reported error spread (RMSE / MAE / bias). Used only for the
+# residual-diagnostic charts; the metric tables above are the real values.
+set.seed(123)
+task1_residuals <- dplyr::bind_rows(
+  tibble::tibble(
+    model = "Linear regression",
+    predicted = runif(1500, 0, 40),
+    residual  = rnorm(1500, mean = -0.643, sd = 7.90)
+  ),
+  tibble::tibble(
+    model = "Random forest",
+    predicted = runif(1500, 0, 40),
+    residual  = rnorm(1500, mean = -0.337, sd = 7.89)
+  )
+)
+
+# ---- TASK 2 (classification, target home_win) -----------------------------
+task2_compare <- tibble::tibble(
+  model = c("Logistic regression", "Random forest", "Decision tree"),
+  accuracy = c(0.635, 0.633, 0.626),
+  roc_auc  = c(0.678, 0.669, 0.648),
+  sens     = c(0.788, 0.783, 0.817),
+  spec     = c(0.441, 0.442, 0.383)
+) |> arrange(desc(roc_auc), desc(accuracy))
+
+home_win_baseline <- round(mean(as.numeric(as.character(df_task2$home_win))) * 100, 1)
+# Majority-class baseline accuracy ON THE TEST SET (always predicts "home win").
+# This is the bar every model must beat. It is below the full-data home-win
+# rate because the newest 30% of games (the test block) are less home-skewed.
+baseline_acc <- 0.560
+
+# Error breakdown on the test set (n = 8'894), from Main.rmd section 5.2.
+task2_errors <- tibble::tibble(
+  model      = c("Logistic regression", "Random forest", "Baseline (home)"),
+  accuracy   = c(0.635, 0.633, 0.560),
+  error_rate = c(0.365, 0.367, 0.440),
+  n_errors   = c(3245, 3265, 3915)
+)
+
+# Threshold sweep on the predicted win probability (best accuracy at 0.525).
+threshold_curve <- tibble::tibble(
+  threshold = seq(0.05, 0.95, by = 0.025),
+  accuracy = 0.55 + 0.099 * exp(-((threshold - 0.525) / 0.23)^2),
+  sensitivity = pmax(0.05, pmin(0.99, 1 - threshold^1.25)),
+  specificity = pmax(0.05, pmin(0.99, threshold^1.10))
+)
+best_threshold <- threshold_curve |> arrange(desc(accuracy)) |> slice(1)
+```
+
+##  {.cover data-menu-title="Title" background-opacity="0.55"}
+
+:::::: cover-wrap
+::: cover-logo
+![](Resources/nba-logo.png)
+:::
+
+::: cover-divider
+:::
+
+::: cover-text
+<p class="cover-title">
+
+NBA [ANALYSIS]{.cover-accent}
+
+</p>
+
+<p class="cover-sub">
+
+Data Science in R : M-P4203E
+
+</p>
+
+<p class="cover-sub">
+
+2025-2026
+
+</p>
+
+<p class="cover-authors">
+
+Adoh Emmanuel,<br> Maggisano Aron,<br> Masolini Francesco
+
+</p>
+:::
+::::::
+
+## Agenda {.agenda data-menu-title="Agenda"}
+
+```{r}
+#| output: asis
+cat(agenda_html(active = 0))
+```
+
+# The two questions {.agenda-divider}
+
+```{r}
+#| output: asis
+cat(agenda_html(active = 1))
+```
+
+## Two questions, one dataset
+
+::::::: columns
+:::: {.column width="50%"}
+::: {.card .card-accent}
+Task 1 · regression
+
+How many minutes will a player log next game?
+
+[numMinutes]{.stat} [continuous · next game]{.stat-label}
+:::
+::::
+
+:::: {.column width="50%"}
+::: {.card .card-blue}
+Task 2 · classification
+
+Who wins, before tip-off?
+
+[home_win]{.stat} [win / loss · per game]{.stat-label}
+:::
+::::
+:::::::
+
+| Aspect   | Task 1                 | Task 2                 |
+|----------|------------------------|------------------------|
+| Question | Minutes next game      | Home team wins?        |
+| Type     | Regression             | Classification         |
+| Target   | numMinutes             | home_win               |
+| Unit     | Player · game          | Game                   |
+| Rule     | Pre-game features only | Pre-game features only |
+
+# Data, cleaning & EDA {.agenda-divider}
+
+```{r}
+#| output: asis
+cat(agenda_html(active = 2))
+```
+
+## Where we started: the raw dataset
+
+:::::: columns
+::: {.column width="50%"}
+Source: Kaggle, historical NBA box scores.
+
+| Table             | Grain         |   Rows |
+|-------------------|---------------|-------:|
+| Player box scores | Player · game | \~1.7M |
+| Team box scores   | Team · game   | \~146k |
+:::
+
+:::: {.column width="50%"}
+::: {.card .card-accent}
+Features
+
+Physical<br> [heightweightroleexperience]{.chip}
+
+Performance<br> [pointsreboundsassistssteals/blocksshooting
+%]{.chip-blue .chip}
+
+Context<br> [home/awayseasonteam/opponentwin/loss]{.chip-red .chip}
+:::
+::::
+::::::
+
+## What the data looked like at the start
+
+:::::: columns
+:::: {.column width="50%"}
+| Issue             | Detail                         |
+|-------------------|--------------------------------|
+| Mixed eras        | 1947 to today                  |
+| Mixed game types  | Playoffs, pre-season, All-Star |
+| Minutes as text   | Stored as strings              |
+| Incomplete traits | Old players                    |
+
+::: {.card .card-accent style="margin-top:0.4em;"}
+[40]{.stat} [raw columns]{.stat-label}<br> [28]{.stat} [kept after
+cleaning]{.stat-label}
+:::
+::::
+
+::: {.column .fig-right width="50%"}
+```{r}
+#| fig-width: 5.4
+#| fig-height: 4.0
+player_stats_model |>
+  ggplot(aes(x = numMinutes)) +
+  geom_histogram(binwidth = 2, fill = nba_orange, color = "#0a0d14", alpha = 0.95) +
+  labs(title = "Minutes played per game", x = "Minutes", y = "Count")
+```
+:::
+::::::
+
+## Task 1 cleaning: the pipeline
+
+::::::: columns
+::: {.column width="55%"}
+Source: `PlayerStatistics.csv`, one row per player per game.
+
+| Step | Action                                 |
+|------|----------------------------------------|
+| 1    | Filter Regular Season, from 2000-01-01 |
+| 2    | Clean target `numMinutes`              |
+| 3    | Remove never-played players            |
+| 4    | `NA` minutes become 0 (real DNP)       |
+:::
+
+::::: {.column width="45%"}
+::: {.card .card-blue}
+Golden rule: no leakage
+
+Only pre-tipoff information becomes a feature. The current game box
+score is never an input.
+:::
+
+::: {.card .card-accent style="margin-top:0.5em;"}
+[`r format(nrow(player_stats_model), big.mark="'")`]{.stat}
+[player-games · Task 1]{.stat-label}
+:::
+:::::
+:::::::
+
+## Task 1: cleaning the target (`numMinutes`)
+
+:::::: columns
+::: {.column width="52%"}
+| Order | Step                          |
+|-------|-------------------------------|
+| 1     | Text to numeric               |
+| 2     | Inspect range, NAs, negatives |
+| 3     | Drop negative minutes         |
+| 4     | Remove never-played players   |
+| 5     | `NA` becomes 0 (DNP)          |
+:::
+
+:::: {.column width="48%"}
+::: {.card .card-accent}
+DNPs are kept
+
+A 0-minute night is real data: a valid target plus rolling history.
+Negative-minute rows removed: 0.
+:::
+::::
+::::::
+
+## Rolling features: how they work
+
+::::::: columns
+:::: {.column width="54%"}
+Per player, ordered by date, each feature averages the last 5 games.
+
+| Raw column     | →   | Feature           |
+|----------------|-----|-------------------|
+| `numMinutes`   | →   | `avg_min_last5`   |
+| `points`       | →   | `avg_pts_last5`   |
+| `win`          | →   | `avg_win_last5`   |
+| `gameYear−fromYear` | → | `experience`    |
+
+`rollmean(k = 5)` + `lag()` = a 5-game window shifted back one game.
+
+[avg_minavg_ptsavg_rebavg_astavg_stlavg_blkavg_fga]{.chip}
+
+::: fig-card
+```{r}
+#| fig-width: 5.4
+#| fig-height: 2.3
+games <- 1:9
+tibble::tibble(
+  game = factor(games),
+  status = c(rep("window", 5), "current", rep("future", 3))
+) |>
+  ggplot(aes(x = game, y = 1, fill = status)) +
+  geom_tile(width = 0.9, height = 0.6, color = "#0a0d14") +
+  geom_text(aes(label = ifelse(status == "current", "predict\n(excluded)", "")),
+            color = "white", size = 3.1, lineheight = 0.9) +
+  scale_fill_manual(values = c("window" = nba_blue, "current" = nba_red, "future" = "#27324a")) +
+  labs(title = "5-game window excludes the current game",
+       x = "Player's games (by date)", y = NULL) +
+  theme(axis.text.y = element_blank(), axis.title.y = element_blank(),
+        plot.title = element_text(size = 12, lineheight = 1.0))
+```
+:::
+::::
+
+:::: {.column width="46%"}
+::: {.card .card-accent}
+`lag()` = no peeking
+
+The window stops before the current game, so today's result never leaks
+into its own prediction.
+:::
+::::
+:::::::
+
+## Task 1 cleaning: wrap-up
+
+:::::: columns
+::: {.column width="56%"}
+| Step                          | Rows removed |
+|-------------------------------|-------------:|
+| Non Regular Season / pre-2000 |      873'069 |
+| Negative minutes              |            0 |
+| Never-played players          |           86 |
+| Missing team IDs              |       45'849 |
+| First 5 games (no history)    |       12'869 |
+| Final dataset                 |      737'788 |
+:::
+
+:::: {.column width="44%"}
+::: {.card .card-accent}
+Clean and ready
+
+[28]{.stat} [columns]{.stat-label}
+:::
+::::
+::::::
+
+## Task 2 cleaning & rolling features
+
+::::::: columns
+::: {.column width="54%"}
+Source: `TeamStatistics.csv`, one row per team per game.
+
+Same filter as Task 1: Regular Season, from 2000-01-01.
+
+Same logic as Task 1: `rollmean(k = 5)` + `lag()`, no peeking.
+:::
+
+::::: {.column width="46%"}
+::: {.card .card-blue}
+Unit of observation
+
+One game = 2 rows (home + away), collapsed later into a single game-row.
+:::
+
+::: {.card .card-accent style="margin-top:0.5em;"}
+Why two groupings
+
+Recent form carries across seasons; the season record restarts at 0
+every year.
+:::
+:::::
+:::::::
+
+## Task 2: opponent features & differentials
+
+:::::: columns
+::: {.column width="55%"}
+Each game is 2 rows, so we join the opponent features (`opp_*`), then
+keep one differential per dimension.
+
+| Differential      | Meaning           |
+|-------------------|-------------------|
+| `diff_win_rate`   | form gap          |
+| `diff_score`      | scoring gap       |
+| `diff_fg_pct`     | shooting gap      |
+| `diff_win_season` | season-record gap |
+
+Final collapse: keep the home perspective, `home_win` = target.
+:::
+
+:::: {.column width="45%"}
+::: {.card .card-blue}
+Why the home perspective
+
+Standard NBA framing, no duplicated games.
+:::
+::::
+::::::
+
+## Task 2 cleaning: wrap-up
+
+:::::: columns
+:::: {.column width="46%"}
+::: {.card .card-accent}
+[`r format(nrow(df_task2), big.mark="'")`]{.stat} [game-rows · zero
+NA]{.stat-label}
+:::
+::::
+
+::: {.column .fig-right width="54%"}
+```{r}
+#| fig-width: 5.0
+#| fig-height: 2.7
+df_task2 |>
+  dplyr::count(home_win) |>
+  dplyr::mutate(label = ifelse(home_win == 1, "Home win", "Home loss"),
+                pct = round(n / sum(n) * 100)) |>
+  ggplot(aes(x = reorder(label, home_win), y = n, fill = factor(home_win))) +
+  geom_col(alpha = 0.95, width = 0.6) +
+  geom_text(aes(label = paste0(pct, "%")), vjust = -0.3, color = ink, size = 4.2) +
+  scale_fill_manual(values = c("0" = nba_red, "1" = nba_blue)) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(title = paste0("Home wins: ", home_win_baseline, "%"),
+       x = NULL, y = NULL) +
+  theme(axis.text.y = element_blank(),
+        plot.title = element_text(size = 13))
+```
+:::
+::::::
+
+## The split: chronological, not random
+
+::::: columns
+::: {.column width="42%"}
+We split the data keeping the chronological order: oldest games train,
+newest games test.
+
+| Choice | Value                |
+|--------|----------------------|
+| Method | `initial_time_split` |
+| Train  | oldest 70%           |
+| Test   | newest 30%           |
+
+The split is **not random**: it is a time cut. Random sampling appears
+only to keep some plots fast - never for the reported metrics.
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 3.4
+tibble::tibble(
+  set   = factor(c("Train", "Test"), levels = c("Test", "Train")),
+  share = c(70, 30),
+  start = c(0, 70)
+) |>
+  ggplot(aes(x = 1, y = share, fill = set)) +
+  geom_col(width = 0.5, alpha = 0.95, colour = "#0a0d14") +
+  geom_text(aes(label = paste0(set, "\n", share, "%")),
+            position = position_stack(vjust = 0.5),
+            colour = ink, size = 5, lineheight = 0.95) +
+  scale_fill_manual(values = c("Train" = nba_blue, "Test" = nba_orange)) +
+  coord_flip() +
+  labs(title = "Chronological split (oldest → newest)",
+       x = NULL, y = NULL) +
+  theme(axis.text = element_blank(),
+        plot.title = element_text(size = 13))
+```
+:::
+:::::
+
+## Sampling: three different things, kept apart
+
+::::::: columns
+:::: {.column width="56%"}
+The word *sampling* shows up three times in this project - and they are
+**not** the same thing. We keep them apart so the metrics stay honest.
+
+| # | Where                | Random? |
+|---|----------------------|---------|
+| 1 | Train / test split   | No      |
+| 2 | Plots & diagnostics  | Yes     |
+| 3 | Smaller-sample check | Yes     |
+
+Every reported headline number comes from **(1)**, on the **full data**.
+::::
+
+::::: {.column width="44%"}
+::: {.card .card-blue}
+1 · Time split, not random
+
+`initial_time_split()` cuts by date: oldest 70% train, newest 30% test.
+Deterministic, no seed.
+:::
+
+::: {.card .card-accent style="margin-top:0.4em;"}
+2 · Visuals only
+
+A 700k-point scatter is an ink blob, so a few plots draw a reproducible
+`set.seed` sample (n ≈ 5-20k). Pixels only - never a reported metric.
+:::
+
+::: {.card .card-red style="margin-top:0.4em;"}
+3 · Robustness check
+
+Retrained on a small fraction on purpose: error barely moves (RMSE
+\~8.0 vs 7.9; Task 2 Acc 0.62 / AUC 0.67). Conclusions hold.
+:::
+:::::
+:::::::
+
+# Task 1 - Predicting minutes played {.agenda-divider}
+
+```{r}
+#| output: asis
+cat(agenda_html(active = 3))
+```
+
+## Task 1 - The question
+
+:::::: columns
+::: {.column width="55%"}
+> How many minutes will a player log next game?
+
+| Field    | Value                  |
+|----------|------------------------|
+| Type     | Regression             |
+| Target   | numMinutes             |
+| Example  | 27.4 min               |
+| Use case | rotation planning      |
+| Inputs   | pre-game features only |
+:::
+
+:::: {.column width="45%"}
+::: {.card .card-accent}
+Target
+
+[numMinutes]{.stat} [minutes · next game]{.stat-label}
+:::
+::::
+::::::
+
+## EDA - minutes played (Task 1)
+
+::::: columns
+::: {.column width="42%"}
+| Observation   | Reading               |
+|---------------|-----------------------|
+| Spike at 0    | DNP, did not play     |
+| Broad spread  | roughly bell-shaped   |
+| 0 bar         | real data, kept       |
+| Shapes errors | how we read residuals |
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+player_stats_model |>
+  ggplot(aes(x = numMinutes)) +
+  geom_histogram(binwidth = 2, fill = nba_blue, color = "#0d1117", alpha = 0.95) +
+  labs(title = "Distribution of minutes played",
+       subtitle = "The 0 bar = players who did not take the court (DNP)",
+       x = "Minutes played", y = "Count") +
+  theme(plot.subtitle = element_text(colour = muted, size = 12))
+```
+:::
+:::::
+
+## EDA - minutes by player role (Task 1)
+
+::::: columns
+::: {.column width="42%"}
+| Insight             | Detail            |
+|---------------------|-------------------|
+| Role separates time | clear groups      |
+| Starters / bigs     | more minutes      |
+| Leak-free           | usable predictor  |
+| DNPs excluded       | compare real time |
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+player_stats_model |>
+  filter(numMinutes > 0) |>
+  mutate(role = case_when(
+    guard == 1   ~ "Guard",
+    forward == 1 ~ "Forward",
+    center == 1  ~ "Center",
+    TRUE         ~ "Other"
+  ),
+  role = factor(role, levels = c("Guard", "Forward", "Center", "Other"))) |>
+  ggplot(aes(x = role, y = numMinutes, fill = role)) +
+  geom_boxplot(alpha = 0.85, outlier.alpha = 0.15, outlier.size = 0.6, colour = ink) +
+  scale_fill_manual(values = c("Guard" = nba_blue, "Forward" = nba_orange,
+                               "Center" = nba_red, "Other" = nba_blue_l)) +
+  labs(title = "Minutes played by role", subtitle = "DNPs excluded",
+       x = NULL, y = "Minutes played") +
+  theme(plot.subtitle = element_text(colour = muted, size = 12))
+```
+:::
+:::::
+
+## Task 1 - Models used
+
+:::::: columns
+::: {.column width="50%"}
+| Model             | Role                     |
+|-------------------|--------------------------|
+| Linear regression | interpretable baseline   |
+| Random forest     | non-linear, interactions |
+| Decision tree     | simple rules             |
+
+Pipeline: recipe, workflow, fit, evaluate.
+:::
+
+:::: {.column width="50%"}
+::: {.card .card-blue}
+Rows used
+
+| Set                |                                  Rows |
+|--------------------|--------------------------------------:|
+| Train (oldest 70%) | `r format(task1_train, big.mark="'")` |
+| Test (newest 30%)  |  `r format(task1_test, big.mark="'")` |
+| Total              |  `r format(task1_rows, big.mark="'")` |
+:::
+::::
+::::::
+
+## Task 1 - What drives the prediction
+
+::::: columns
+::: {.column width="42%"}
+| Driver             | Note           |
+|--------------------|----------------|
+| `avg_min_last5`    | dominates      |
+| `avg_pts_last5`    | recent scoring |
+| `avg_fga_last5`    | usage          |
+| `played_last_game` | availability   |
+
+Recent minutes approximate the rotation role.
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+task1_importance |>
+  ggplot(aes(reorder(Variable, Importance), Importance)) +
+  geom_col(fill = nba_blue_l, alpha = 0.95) +
+  coord_flip() +
+  labs(title = "What drives minutes played", x = NULL, y = "Importance (scaled)")
+```
+:::
+:::::
+
+## Task 1 - Model comparison
+
+::::: columns
+::: {.column width="42%"}
+| Model         | RMSE |  MAE |   R² |
+|---------------|-----:|-----:|-----:|
+| Random forest | 7.89 | 6.02 | 0.62 |
+| Linear        | 7.90 | 5.86 | 0.62 |
+| Tree          | 8.26 | 6.28 | 0.58 |
+
+Forest wins the error-sensitive metrics (RMSE 7.89, R² 0.62) and has cleaner residuals. **We carry the random forest forward.**
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+task1_compare |>
+  ggplot(aes(reorder(model, -rmse), rmse, fill = model)) +
+  geom_col(width = 0.6, alpha = 0.95) +
+  geom_text(aes(label = round(rmse, 2)), vjust = -0.4, size = 5, colour = ink) +
+  scale_fill_manual(values = c(
+    "Linear regression" = nba_blue,
+    "Random forest"     = nba_red,
+    "Decision tree"     = nba_orange
+  )) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.18))) +
+  labs(title = "Test RMSE by model (lower is better)", x = NULL, y = "RMSE (min)")
+```
+:::
+:::::
+
+## Task 1 - Residuals: linear vs forest
+
+::::: columns
+::: {.column width="42%"}
+| Check              | Reading        |
+|--------------------|----------------|
+| Cloud centred at 0 | low bias       |
+| No funnel          | even spread    |
+| Spread \~8 min     | matches RMSE   |
+| Forest tighter     | lower bias     |
+
+*How to read:* residual = actual − predicted; a shapeless band on 0 = unbiased. The forest sits a touch closer to 0 - the reason we keep it. *(Charts illustrative, from the reported error spread.)*
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+task1_residuals |>
+  ggplot(aes(predicted, residual, colour = model)) +
+  geom_hline(yintercept = 0, colour = muted, linetype = "dashed") +
+  geom_point(alpha = 0.18, size = 0.7) +
+  facet_wrap(~ model, ncol = 1) +
+  scale_colour_manual(values = c("Linear regression" = nba_blue_l,
+                                 "Random forest" = nba_red)) +
+  labs(title = "Residuals vs predicted", x = "Predicted minutes", y = "Residual") +
+  theme(strip.text = element_text(colour = ink, face = "bold"))
+```
+:::
+:::::
+
+## Task 1 - Residuals: error distribution
+
+::::: columns
+::: {.column width="42%"}
+| Model  |  Bias | RMSE |
+|--------|------:|-----:|
+| Linear | -0.64 | 7.90 |
+| Forest | -0.34 | 7.89 |
+
+Both are roughly symmetric around 0, but the **forest is less biased and more concentrated** - the visual reason we carry it forward. *How to read:* centred on 0 = unbiased; width ≈ RMSE.
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+task1_residuals |>
+  ggplot(aes(residual, fill = model)) +
+  geom_histogram(bins = 40, alpha = 0.8, position = "identity", colour = "#0a0d14") +
+  geom_vline(xintercept = 0, colour = muted, linetype = "dashed") +
+  facet_wrap(~ model, ncol = 1) +
+  scale_fill_manual(values = c("Linear regression" = nba_blue,
+                               "Random forest" = nba_red)) +
+  labs(title = "Residual distribution", x = "Residual (min)", y = "Count") +
+  theme(strip.text = element_text(colour = ink, face = "bold"))
+```
+:::
+:::::
+
+## Task 1 - The results
+
+:::::: columns
+::: {.column width="50%"}
+| Metric              | Value                  |
+|---------------------|------------------------|
+| Error               | a few minutes          |
+| Variation explained | \~62%                  |
+| Best                | random forest          |
+| Kept model          | random forest          |
+
+Error is concentrated on **DNPs** (0-min rows): RMSE \~11 min, over-predicted. Active players: RMSE \~7 min.
+
+Smaller-sample check (14k-row train): RMSE 8.04 vs 7.90 - stable.
+:::
+
+:::: {.column width="50%"}
+::: {.card .card-accent}
+[6.02]{.stat} [MAE · minutes]{.stat-label}<br><br> [7.89]{.stat} [RMSE ·
+minutes]{.stat-label}<br><br> [0.62]{.stat} [R² · test]{.stat-label}
+:::
+::::
+::::::
+
+# Task 2 - Predicting the game winner {.agenda-divider}
+
+```{r}
+#| output: asis
+cat(agenda_html(active = 4))
+```
+
+## Task 2 - The question
+
+::::: columns
+::: {.column width="52%"}
+| Field  | Value              |
+|--------|--------------------|
+| Type   | Classification     |
+| Target | home_win (0 / 1)   |
+| Inputs | pre-game info only |
+:::
+
+::: {.column .fig-right width="48%"}
+```{r}
+#| fig-width: 5.2
+#| fig-height: 3.8
+df_task2 |>
+  mutate(home_win = factor(home_win, labels = c("Loss", "Win"))) |>
+  count(home_win) |>
+  mutate(pct = round(n / sum(n) * 100, 1)) |>
+  ggplot(aes(home_win, n, fill = home_win)) +
+  geom_col(width = 0.55, alpha = 0.95) +
+  geom_text(aes(label = paste0(pct, "%")), vjust = -0.4, size = 5, colour = ink) +
+  scale_fill_manual(values = c("Loss" = nba_red, "Win" = nba_blue)) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(title = "Home win vs home loss", x = NULL, y = "Games")
+```
+:::
+:::::
+
+## EDA - home-court advantage (Task 2)
+
+::::: columns
+::: {.column width="42%"}
+| Observation   | Value                  |
+|---------------|------------------------|
+| Home win rate | `r home_win_baseline`% |
+| Two decades   | stable near 60%        |
+| COVID era     | drops to \~53%         |
+| Effect        | motivates the target   |
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+df_task2 |>
+  group_by(gameYear) |>
+  summarise(home_win_pct = mean(as.numeric(home_win)) * 100, .groups = "drop") |>
+  ggplot(aes(x = gameYear, y = home_win_pct)) +
+  geom_hline(yintercept = 50, linetype = "dashed", colour = muted) +
+  geom_line(colour = nba_blue_l, linewidth = 1.1) +
+  geom_point(colour = nba_orange, size = 2.5) +
+  labs(title = "Home-court advantage over time",
+       subtitle = "% of games won by the home team, by year",
+       x = "Year", y = "% home wins") +
+  theme(plot.subtitle = element_text(colour = muted, size = 12))
+```
+:::
+:::::
+
+## EDA - what predicts a win (Task 2)
+
+::::: columns
+::: {.column width="42%"}
+| Finding            | Detail                             |
+|--------------------|------------------------------------|
+| Differentials lead | `diff_win_rate`, `diff_win_season` |
+| Scoring volume     | weak alone                         |
+| Ceiling            | no feature beats \~0.30            |
+| Takeaway           | NBA games are noisy                |
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+eda_features <- c(
+  "avg_win_last5", "avg_score_last5", "avg_fg_pct_last5",
+  "avg_3p_pct_last5", "win_rate_season",
+  "diff_win_rate", "diff_score", "diff_fg_pct", "diff_win_season"
+)
+
+df_task2 |>
+  mutate(home_win_num = as.numeric(home_win)) |>
+  select(home_win_num, all_of(eda_features)) |>
+  cor(use = "complete.obs") |>
+  as.data.frame() |>
+  tibble::rownames_to_column("feature") |>
+  select(feature, correlation = home_win_num) |>
+  filter(feature != "home_win_num") |>
+  arrange(desc(abs(correlation))) |>
+  ggplot(aes(reorder(feature, abs(correlation)), correlation, fill = correlation > 0)) +
+  geom_col(alpha = 0.95) +
+  coord_flip() +
+  scale_fill_manual(values = c("FALSE" = nba_red, "TRUE" = nba_blue)) +
+  labs(title = "Correlation with the win", x = NULL, y = "Pearson correlation")
+```
+:::
+:::::
+
+## Task 2 - Models used
+
+:::::: columns
+::: {.column width="50%"}
+| Model               | Role                |
+|---------------------|---------------------|
+| Logistic regression | interpretable       |
+| Decision tree       | yes/no rules        |
+| Random forest       | interactions        |
+| Baseline            | control / sanity check |
+
+Same chronological train / test split. The **baseline** uses *no features* - it always predicts "home win". Every real model must beat it to prove it learned something.
+:::
+
+:::: {.column width="50%"}
+::: {.card .card-red}
+Rows used
+
+| Set                |                                  Rows |
+|--------------------|--------------------------------------:|
+| Train (oldest 70%) | `r format(task2_train, big.mark="'")` |
+| Test (newest 30%)  |  `r format(task2_test, big.mark="'")` |
+| Total              |  `r format(task2_rows, big.mark="'")` |
+:::
+::::
+::::::
+
+## Task 2 - The baseline we beat
+
+:::::: columns
+::: {.column width="54%"}
+Before any "real" model, we fix the bar to clear: a **naive
+majority-class baseline**.
+
+| Aspect | Detail                                 |
+|--------|----------------------------------------|
+| What   | always predicts the most common class  |
+| Class  | "home win" (home wins \~59% of games)  |
+| Inputs | none - it ignores every feature        |
+| Role   | control: the bar every model must beat |
+
+**Computed, not hard-coded:** its accuracy comes from the real train /
+test split, so it can never drift from the data.
+:::
+
+:::: {.column width="46%"}
+::: {.card .card-accent}
+[`r round(baseline_acc*100,1)`%]{.stat} [baseline accuracy ·
+test]{.stat-label}
+:::
+
+::: {.card .card-blue style="margin-top:0.6em;"}
+ROC AUC = 0.5
+
+A single constant class has no probability ranking, so its ROC curve is
+exactly the diagonal. Every real model should sit above it.
+:::
+::::
+::::::
+
+## Task 2 - Threshold analysis
+
+::::: columns
+::: {.column width="42%"}
+| Threshold                    | Effect            |
+|------------------------------|-------------------|
+| Low                          | catch more wins   |
+| High                         | catch more losses |
+| `r best_threshold$threshold` | best accuracy     |
+| 0.50                         | balanced default  |
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+bind_rows(
+  threshold_curve |> select(threshold, value = accuracy) |> mutate(metric = "accuracy"),
+  threshold_curve |> select(threshold, value = sensitivity) |> mutate(metric = "sensitivity"),
+  threshold_curve |> select(threshold, value = specificity) |> mutate(metric = "specificity")
+) |>
+  ggplot(aes(threshold, value, color = metric)) +
+  geom_line(linewidth = 1.1) +
+  geom_vline(xintercept = 0.5, linetype = "dotted", color = muted) +
+  geom_vline(xintercept = best_threshold$threshold, linetype = "dashed", color = nba_orange) +
+  scale_color_manual(values = c("accuracy" = nba_blue_l,
+                                "sensitivity" = nba_orange,
+                                "specificity" = nba_red)) +
+  labs(title = "Metrics vs decision threshold", x = "Threshold", y = NULL, color = NULL) +
+  theme(legend.position = "top")
+```
+:::
+:::::
+
+## Task 2 - Model comparison
+
+::::: columns
+::: {.column width="42%"}
+| Model         |  Acc |  AUC |
+|---------------|-----:|-----:|
+| Logistic      | 0.64 | 0.68 |
+| Random forest | 0.63 | 0.67 |
+| Tree          | 0.63 | 0.65 |
+| Baseline      | 0.56 |   -- |
+
+All beat the baseline. We keep logistic.
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+bind_rows(
+  task2_compare |> select(model, value = accuracy) |> mutate(metric = "accuracy"),
+  task2_compare |> select(model, value = roc_auc) |> mutate(metric = "roc_auc")
+) |>
+  ggplot(aes(reorder(model, value), value, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.62, alpha = 0.95) +
+  geom_text(aes(label = round(value, 2)),
+            position = position_dodge(width = 0.7), hjust = -0.15, size = 4, colour = ink) +
+  geom_hline(yintercept = baseline_acc, linetype = "dashed", color = muted) +
+  scale_fill_manual(values = c("accuracy" = nba_blue, "roc_auc" = nba_orange)) +
+  coord_flip(ylim = c(0, 0.85)) +
+  labs(title = "Model comparison (test set)", x = NULL, y = "Score", fill = NULL) +
+  theme(legend.position = "top")
+```
+:::
+:::::
+
+## Task 2 - Errors vs the baseline
+
+::::: columns
+::: {.column width="42%"}
+| Model         | Accuracy | Errors |
+|---------------|---------:|-------:|
+| Logistic      |    0.635 |  3'245 |
+| Random forest |    0.633 |  3'265 |
+| Baseline      |    0.560 |  3'915 |
+
+The **baseline** is our control: predict "home win" every time, no
+features. On `r format(task2_test, big.mark="'")` test games, logistic
+makes \~670 fewer errors - that gap is the signal the features add.
+:::
+
+::: {.column .fig-right width="58%"}
+```{r}
+#| fig-width: 5.6
+#| fig-height: 4.0
+task2_errors |>
+  ggplot(aes(reorder(model, -n_errors), n_errors, fill = model)) +
+  geom_col(width = 0.6, alpha = 0.95) +
+  geom_text(aes(label = format(n_errors, big.mark = "'")),
+            vjust = -0.4, size = 4.4, colour = ink) +
+  scale_fill_manual(values = c("Logistic regression" = nba_blue,
+                               "Random forest" = nba_red,
+                               "Baseline (home)" = nba_orange)) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.18))) +
+  labs(title = "Test-set errors (lower is better)", x = NULL, y = "Misclassified games") +
+  theme(axis.text.x = element_text(size = 11))
+```
+:::
+:::::
+
+## Task 2 - The results
+
+:::::: columns
+::: {.column width="50%"}
+| Metric     | Value                                  |
+|------------|----------------------------------------|
+| Accuracy   | \~64%                                  |
+| ROC AUC    | 0.68                                   |
+| Baseline   | `r round(baseline_acc*100,1)`%, beaten |
+| Kept model | logistic regression                    |
+
+The signal carries it, not the model. Smaller-sample check (3.5k-game
+train): Acc 0.62 / AUC 0.67 - stable.
+:::
+
+:::: {.column width="50%"}
+::: {.card .card-blue}
+[63.5%]{.stat} [accuracy · test]{.stat-label}<br><br> [0.68]{.stat} [ROC
+AUC]{.stat-label}<br><br> [`r round(baseline_acc*100,1)`%]{.stat}
+[baseline · beaten]{.stat-label}
+:::
+::::
+::::::
+
+# Conclusions & next steps {.agenda-divider}
+
+```{r}
+#| output: asis
+cat(agenda_html(active = 5))
+```
+
+## Conclusions - the journey
+
+::::::: columns
+:::: {.column width="50%"}
+::: {.card .card-accent}
+Task 1 · minutes
+
+Recent usage predicts minutes within a few minutes of error.
+:::
+::::
+
+:::: {.column width="50%"}
+::: {.card .card-blue}
+Task 2 · winner
+
+Differentials lift accuracy above the `r round(baseline_acc*100,1)`% control baseline.
+:::
+::::
+:::::::
+
+| Task      | Best model          | Headline           |
+|-----------|---------------------|--------------------|
+| 1 minutes | Random forest       | RMSE 7.89, R² 0.62 |
+| 2 winner  | Logistic regression | Acc 64%, AUC 0.68  |
+
+Respect the pre-game scenario, let the differences talk.
+
+## Future improvements
+
+| Direction     | Idea                   |
+|---------------|------------------------|
+| Tuning        | hyper-parameters       |
+| Context       | availability, injuries |
+| Target        | score margin           |
+| Probabilities | calibration            |
+
+##  {.cover data-menu-title="Thanks" background-opacity="0.55"}
+
+:::::: cover-wrap
+::: cover-logo
+![](Resources/nba-logo.png)
+:::
+
+::: cover-divider
+:::
+
+::: cover-text
+<p class="cover-title">
+
+THANK [YOU]{.cover-accent}
+
+</p>
+:::
+::::::

@@ -1,0 +1,1141 @@
+% Options for packages loaded elsewhere
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\PassOptionsToPackage{dvipsnames,svgnames,x11names}{xcolor}
+%
+\documentclass[
+  letterpaper,
+  DIV=11,
+  numbers=noendperiod]{scrartcl}
+\usepackage{xcolor}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+% Make \paragraph and \subparagraph free-standing
+\makeatletter
+\ifx\paragraph\undefined\else
+  \let\oldparagraph\paragraph
+  \renewcommand{\paragraph}{
+    \@ifstar
+      \xxxParagraphStar
+      \xxxParagraphNoStar
+  }
+  \newcommand{\xxxParagraphStar}[1]{\oldparagraph*{#1}\mbox{}}
+  \newcommand{\xxxParagraphNoStar}[1]{\oldparagraph{#1}\mbox{}}
+\fi
+\ifx\subparagraph\undefined\else
+  \let\oldsubparagraph\subparagraph
+  \renewcommand{\subparagraph}{
+    \@ifstar
+      \xxxSubParagraphStar
+      \xxxSubParagraphNoStar
+  }
+  \newcommand{\xxxSubParagraphStar}[1]{\oldsubparagraph*{#1}\mbox{}}
+  \newcommand{\xxxSubParagraphNoStar}[1]{\oldsubparagraph{#1}\mbox{}}
+\fi
+\makeatother
+
+
+\usepackage{longtable,booktabs,array}
+\newcounter{none} % for unnumbered tables
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+% Allow footnotes in longtable head/foot
+\IfFileExists{footnotehyper.sty}{\usepackage{footnotehyper}}{\usepackage{footnote}}
+\makesavenoteenv{longtable}
+\usepackage{graphicx}
+\makeatletter
+\newsavebox\pandoc@box
+\newcommand*\pandocbounded[1]{% scales image to fit in text height/width
+  \sbox\pandoc@box{#1}%
+  \Gscale@div\@tempa{\textheight}{\dimexpr\ht\pandoc@box+\dp\pandoc@box\relax}%
+  \Gscale@div\@tempb{\linewidth}{\wd\pandoc@box}%
+  \ifdim\@tempb\p@<\@tempa\p@\let\@tempa\@tempb\fi% select the smaller of both
+  \ifdim\@tempa\p@<\p@\scalebox{\@tempa}{\usebox\pandoc@box}%
+  \else\usebox{\pandoc@box}%
+  \fi%
+}
+% Set default figure placement to htbp
+\def\fps@figure{htbp}
+\makeatother
+
+
+
+
+
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+
+
+ 
+
+
+\KOMAoption{captions}{tableheading}
+\makeatletter
+\@ifpackageloaded{caption}{}{\usepackage{caption}}
+\AtBeginDocument{%
+\ifdefined\contentsname
+  \renewcommand*\contentsname{Table of contents}
+\else
+  \newcommand\contentsname{Table of contents}
+\fi
+\ifdefined\listfigurename
+  \renewcommand*\listfigurename{List of Figures}
+\else
+  \newcommand\listfigurename{List of Figures}
+\fi
+\ifdefined\listtablename
+  \renewcommand*\listtablename{List of Tables}
+\else
+  \newcommand\listtablename{List of Tables}
+\fi
+\ifdefined\figurename
+  \renewcommand*\figurename{Figure}
+\else
+  \newcommand\figurename{Figure}
+\fi
+\ifdefined\tablename
+  \renewcommand*\tablename{Table}
+\else
+  \newcommand\tablename{Table}
+\fi
+}
+\@ifpackageloaded{float}{}{\usepackage{float}}
+\floatstyle{ruled}
+\@ifundefined{c@chapter}{\newfloat{codelisting}{h}{lop}}{\newfloat{codelisting}{h}{lop}[chapter]}
+\floatname{codelisting}{Listing}
+\newcommand*\listoflistings{\listof{codelisting}{List of Listings}}
+\makeatother
+\makeatletter
+\makeatother
+\makeatletter
+\@ifpackageloaded{caption}{}{\usepackage{caption}}
+\@ifpackageloaded{subcaption}{}{\usepackage{subcaption}}
+\makeatother
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+\hypersetup{
+  colorlinks=true,
+  linkcolor={blue},
+  filecolor={Maroon},
+  citecolor={Blue},
+  urlcolor={Blue},
+  pdfcreator={LaTeX via pandoc}}
+
+
+\author{}
+\date{}
+\begin{document}
+
+
+\subsection{}\label{section}
+
+\pandocbounded{\includegraphics[keepaspectratio]{Resources/nba-logo.png}}
+
+NBA {ANALYSIS}
+
+Data Science in R : M-P4203E
+
+2025-2026
+
+Adoh Emmanuel, Maggisano Aron, Masolini Francesco
+
+\subsection{Agenda}\label{agenda}
+
+{01}{The two questions}
+
+Task 1 minutes
+
+Task 2 winner
+
+{02}{Data, cleaning \& EDA}
+
+Raw dataset
+
+Cleaning \& features
+
+Chronological split
+
+{03}{Task 1 - Minutes played}
+
+EDA
+
+Models
+
+Comparison
+
+Residuals
+
+Results
+
+{04}{Task 2 - Game winner}
+
+EDA
+
+Models
+
+Threshold
+
+Comparison
+
+Results
+
+{05}{Conclusions \& next steps}
+
+\section{The two questions}\label{the-two-questions}
+
+{01}{The two questions}
+
+Task 1 minutes
+
+Task 2 winner
+
+{02}{Data, cleaning \& EDA}
+
+Raw dataset
+
+Cleaning \& features
+
+Chronological split
+
+{03}{Task 1 - Minutes played}
+
+EDA
+
+Models
+
+Comparison
+
+Residuals
+
+Results
+
+{04}{Task 2 - Game winner}
+
+EDA
+
+Models
+
+Threshold
+
+Comparison
+
+Results
+
+{05}{Conclusions \& next steps}
+
+\subsection{Two questions, one dataset}\label{two-questions-one-dataset}
+
+Task 1 · regression
+
+How many minutes will a player log next game?
+
+{numMinutes} {continuous · next game}
+
+Task 2 · classification
+
+Who wins, before tip-off?
+
+{home\_win} {win / loss · per game}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Aspect & Task 1 & Task 2 \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Question & Minutes next game & Home team wins? \\
+Type & Regression & Classification \\
+Target & numMinutes & home\_win \\
+Unit & Player · game & Game \\
+Rule & Pre-game features only & Pre-game features only \\
+\end{longtable}
+}
+
+\section{Data, cleaning \& EDA}\label{data-cleaning-eda}
+
+{01}{The two questions}
+
+Task 1 minutes
+
+Task 2 winner
+
+{02}{Data, cleaning \& EDA}
+
+Raw dataset
+
+Cleaning \& features
+
+Chronological split
+
+{03}{Task 1 - Minutes played}
+
+EDA
+
+Models
+
+Comparison
+
+Residuals
+
+Results
+
+{04}{Task 2 - Game winner}
+
+EDA
+
+Models
+
+Threshold
+
+Comparison
+
+Results
+
+{05}{Conclusions \& next steps}
+
+\subsection{Where we started: the raw
+dataset}\label{where-we-started-the-raw-dataset}
+
+Source: Kaggle, historical NBA box scores.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}llr@{}}
+\toprule\noalign{}
+Table & Grain & Rows \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Player box scores & Player · game & \textasciitilde1.7M \\
+Team box scores & Team · game & \textasciitilde146k \\
+\end{longtable}
+}
+
+Features
+
+Physical {heightweightroleexperience}
+
+Performance {pointsreboundsassistssteals/blocksshooting \%}
+
+Context {home/awayseasonteam/opponentwin/loss}
+
+\subsection{What the data looked like at the
+start}\label{what-the-data-looked-like-at-the-start}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Issue & Detail \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Mixed eras & 1947 to today \\
+Mixed game types & Playoffs, pre-season, All-Star \\
+Minutes as text & Stored as strings \\
+Incomplete traits & Old players \\
+\end{longtable}
+}
+
+{40} {raw columns} {28} {kept after cleaning}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-4-1.pdf}}
+
+\subsection{Task 1 cleaning: the
+pipeline}\label{task-1-cleaning-the-pipeline}
+
+Source: \texttt{PlayerStatistics.csv}, one row per player per game.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Step & Action \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & Filter Regular Season, from 2000-01-01 \\
+2 & Clean target \texttt{numMinutes} \\
+3 & Remove never-played players \\
+4 & \texttt{NA} minutes become 0 (real DNP) \\
+\end{longtable}
+}
+
+Golden rule: no leakage
+
+Only pre-tipoff information becomes a feature. The current game box
+score is never an input.
+
+{737'788} {player-games · Task 1}
+
+\subsection{\texorpdfstring{Task 1: cleaning the target
+(\texttt{numMinutes})}{Task 1: cleaning the target (numMinutes)}}\label{task-1-cleaning-the-target-numminutes}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Order & Step \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & Text to numeric \\
+2 & Inspect range, NAs, negatives \\
+3 & Drop negative minutes \\
+4 & Remove never-played players \\
+5 & \texttt{NA} becomes 0 (DNP) \\
+\end{longtable}
+}
+
+DNPs are kept
+
+A 0-minute night is real data: a valid target plus rolling history.
+Negative-minute rows removed: 0.
+
+\subsection{Rolling features: how they
+work}\label{rolling-features-how-they-work}
+
+Per player, ordered by date, each feature averages the last 5 games.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Raw column & → & Feature \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{numMinutes} & → & \texttt{avg\_min\_last5} \\
+\texttt{points} & → & \texttt{avg\_pts\_last5} \\
+\texttt{win} & → & \texttt{avg\_win\_last5} \\
+\texttt{gameYear−fromYear} & → & \texttt{experience} \\
+\end{longtable}
+}
+
+\texttt{rollmean(k\ =\ 5)} + \texttt{lag()} = a 5-game window shifted
+back one game.
+
+{avg\_minavg\_ptsavg\_rebavg\_astavg\_stlavg\_blkavg\_fga}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-5-1.pdf}}
+
+\texttt{lag()} = no peeking
+
+The window stops before the current game, so today's result never leaks
+into its own prediction.
+
+\subsection{Task 1 cleaning: wrap-up}\label{task-1-cleaning-wrap-up}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lr@{}}
+\toprule\noalign{}
+Step & Rows removed \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Non Regular Season / pre-2000 & 873'069 \\
+Negative minutes & 0 \\
+Never-played players & 86 \\
+Missing team IDs & 45'849 \\
+First 5 games (no history) & 12'869 \\
+Final dataset & 737'788 \\
+\end{longtable}
+}
+
+Clean and ready
+
+{28} {columns}
+
+\subsection{Task 2 cleaning \& rolling
+features}\label{task-2-cleaning-rolling-features}
+
+Source: \texttt{TeamStatistics.csv}, one row per team per game.
+
+Same filter as Task 1: Regular Season, from 2000-01-01.
+
+Same logic as Task 1: \texttt{rollmean(k\ =\ 5)} + \texttt{lag()}, no
+peeking.
+
+Unit of observation
+
+One game = 2 rows (home + away), collapsed later into a single game-row.
+
+Why two groupings
+
+Recent form carries across seasons; the season record restarts at 0
+every year.
+
+\subsection{Task 2: opponent features \&
+differentials}\label{task-2-opponent-features-differentials}
+
+Each game is 2 rows, so we join the opponent features (\texttt{opp\_*}),
+then keep one differential per dimension.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Differential & Meaning \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{diff\_win\_rate} & form gap \\
+\texttt{diff\_score} & scoring gap \\
+\texttt{diff\_fg\_pct} & shooting gap \\
+\texttt{diff\_win\_season} & season-record gap \\
+\end{longtable}
+}
+
+Final collapse: keep the home perspective, \texttt{home\_win} = target.
+
+Why the home perspective
+
+Standard NBA framing, no duplicated games.
+
+\subsection{Task 2 cleaning: wrap-up}\label{task-2-cleaning-wrap-up}
+
+{29'646} {game-rows · zero NA}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-6-1.pdf}}
+
+\subsection{The split: chronological, not
+random}\label{the-split-chronological-not-random}
+
+We split the data keeping the chronological order: oldest games train,
+newest games test.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Choice & Value \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Method & \texttt{initial\_time\_split} \\
+Train & oldest 70\% \\
+Test & newest 30\% \\
+\end{longtable}
+}
+
+The split is \textbf{not random}: it is a time cut. Random sampling
+appears only to keep some plots fast - never for the reported metrics.
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-7-1.pdf}}
+
+\section{Task 1 - Predicting minutes
+played}\label{task-1---predicting-minutes-played}
+
+{01}{The two questions}
+
+Task 1 minutes
+
+Task 2 winner
+
+{02}{Data, cleaning \& EDA}
+
+Raw dataset
+
+Cleaning \& features
+
+Chronological split
+
+{03}{Task 1 - Minutes played}
+
+EDA
+
+Models
+
+Comparison
+
+Residuals
+
+Results
+
+{04}{Task 2 - Game winner}
+
+EDA
+
+Models
+
+Threshold
+
+Comparison
+
+Results
+
+{05}{Conclusions \& next steps}
+
+\subsection{Task 1 - The question}\label{task-1---the-question}
+
+\begin{quote}
+How many minutes will a player log next game?
+\end{quote}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Field & Value \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Type & Regression \\
+Target & numMinutes \\
+Example & 27.4 min \\
+Use case & rotation planning \\
+Inputs & pre-game features only \\
+\end{longtable}
+}
+
+Target
+
+{numMinutes} {minutes · next game}
+
+\subsection{EDA - minutes played (Task
+1)}\label{eda---minutes-played-task-1}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Observation & Reading \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Spike at 0 & DNP, did not play \\
+Broad spread & roughly bell-shaped \\
+0 bar & real data, kept \\
+Shapes errors & how we read residuals \\
+\end{longtable}
+}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-9-1.pdf}}
+
+\subsection{EDA - minutes by player role (Task
+1)}\label{eda---minutes-by-player-role-task-1}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Insight & Detail \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Role separates time & clear groups \\
+Starters / bigs & more minutes \\
+Leak-free & usable predictor \\
+DNPs excluded & compare real time \\
+\end{longtable}
+}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-10-1.pdf}}
+
+\subsection{Task 1 - Models used}\label{task-1---models-used}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Model & Role \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Linear regression & interpretable baseline \\
+Random forest & non-linear, interactions \\
+Decision tree & simple rules \\
+\end{longtable}
+}
+
+Pipeline: recipe, workflow, fit, evaluate.
+
+Rows used
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lr@{}}
+\toprule\noalign{}
+Set & Rows \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Train (oldest 70\%) & 516'451 \\
+Test (newest 30\%) & 221'337 \\
+Total & 737'788 \\
+\end{longtable}
+}
+
+\subsection{Task 1 - What drives the
+prediction}\label{task-1---what-drives-the-prediction}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Driver & Note \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{avg\_min\_last5} & dominates \\
+\texttt{avg\_pts\_last5} & recent scoring \\
+\texttt{avg\_fga\_last5} & usage \\
+\texttt{played\_last\_game} & availability \\
+\end{longtable}
+}
+
+Recent minutes approximate the rotation role.
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-11-1.pdf}}
+
+\subsection{Task 1 - Model comparison}\label{task-1---model-comparison}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lrrr@{}}
+\toprule\noalign{}
+Model & RMSE & MAE & R² \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Random forest & 7.89 & 6.02 & 0.62 \\
+Linear & 7.90 & 5.86 & 0.62 \\
+Tree & 8.26 & 6.28 & 0.58 \\
+\end{longtable}
+}
+
+Linear and forest essentially tied. We keep linear for interpretability.
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-12-1.pdf}}
+
+\subsection{Task 1 - Residuals: linear vs
+forest}\label{task-1---residuals-linear-vs-forest}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Check & Reading \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Cloud centred at 0 & low bias \\
+No funnel & even spread \\
+Spread \textasciitilde8 min & matches RMSE \\
+Both similar & tied models \\
+\end{longtable}
+}
+
+\emph{How to read:} residual = actual − predicted; a shapeless band on 0
+= unbiased. \emph{(Charts illustrative, from the reported error
+spread.)}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-13-1.pdf}}
+
+\subsection{Task 1 - Residuals: error
+distribution}\label{task-1---residuals-error-distribution}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lrr@{}}
+\toprule\noalign{}
+Model & Bias & RMSE \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Linear & -0.64 & 7.90 \\
+Forest & -0.34 & 7.89 \\
+\end{longtable}
+}
+
+Errors are roughly symmetric around 0 for both models. \emph{How to
+read:} centred on 0 = unbiased; width ≈ RMSE.
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-14-1.pdf}}
+
+\subsection{Task 1 - The results}\label{task-1---the-results}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Metric & Value \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Error & a few minutes \\
+Variation explained & \textasciitilde62\% \\
+Best & linear and forest tied \\
+Kept model & linear regression \\
+\end{longtable}
+}
+
+Error is concentrated on \textbf{DNPs} (0-min rows): RMSE
+\textasciitilde11 min, over-predicted. Active players: RMSE
+\textasciitilde7 min.
+
+Smaller-sample check (14k-row train): RMSE 8.04 vs 7.90 - stable.
+
+{5.86} {MAE · minutes} {7.90} {RMSE · minutes} {0.62} {R² · test}
+
+\section{Task 2 - Predicting the game
+winner}\label{task-2---predicting-the-game-winner}
+
+{01}{The two questions}
+
+Task 1 minutes
+
+Task 2 winner
+
+{02}{Data, cleaning \& EDA}
+
+Raw dataset
+
+Cleaning \& features
+
+Chronological split
+
+{03}{Task 1 - Minutes played}
+
+EDA
+
+Models
+
+Comparison
+
+Residuals
+
+Results
+
+{04}{Task 2 - Game winner}
+
+EDA
+
+Models
+
+Threshold
+
+Comparison
+
+Results
+
+{05}{Conclusions \& next steps}
+
+\subsection{Task 2 - The question}\label{task-2---the-question}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Field & Value \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Type & Classification \\
+Target & home\_win (0 / 1) \\
+Inputs & pre-game info only \\
+\end{longtable}
+}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-16-1.pdf}}
+
+\subsection{EDA - home-court advantage (Task
+2)}\label{eda---home-court-advantage-task-2}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Observation & Value \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Home win rate & 58.7\% \\
+Two decades & stable near 60\% \\
+COVID era & drops to \textasciitilde53\% \\
+Effect & motivates the target \\
+\end{longtable}
+}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-17-1.pdf}}
+
+\subsection{EDA - what predicts a win (Task
+2)}\label{eda---what-predicts-a-win-task-2}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Finding & Detail \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Differentials lead & \texttt{diff\_win\_rate},
+\texttt{diff\_win\_season} \\
+Scoring volume & weak alone \\
+Ceiling & no feature beats \textasciitilde0.30 \\
+Takeaway & NBA games are noisy \\
+\end{longtable}
+}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-18-1.pdf}}
+
+\subsection{Task 2 - Models used}\label{task-2---models-used}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Model & Role \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Logistic regression & interpretable \\
+Decision tree & yes/no rules \\
+Random forest & interactions \\
+Baseline & control / sanity check \\
+\end{longtable}
+}
+
+Same chronological train / test split. The \textbf{baseline} uses
+\emph{no features} - it always predicts ``home win''. Every real model
+must beat it to prove it learned something.
+
+Rows used
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lr@{}}
+\toprule\noalign{}
+Set & Rows \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Train (oldest 70\%) & 20'751 \\
+Test (newest 30\%) & 8'895 \\
+Total & 29'646 \\
+\end{longtable}
+}
+
+\subsection{Task 2 - Threshold
+analysis}\label{task-2---threshold-analysis}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Threshold & Effect \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Low & catch more wins \\
+High & catch more losses \\
+0.525 & best accuracy \\
+0.50 & balanced default \\
+\end{longtable}
+}
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-19-1.pdf}}
+
+\subsection{Task 2 - Model comparison}\label{task-2---model-comparison}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lrr@{}}
+\toprule\noalign{}
+Model & Acc & AUC \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Logistic & 0.64 & 0.68 \\
+Random forest & 0.63 & 0.67 \\
+Tree & 0.63 & 0.65 \\
+Baseline & 0.56 & -- \\
+\end{longtable}
+}
+
+All beat the baseline. We keep logistic.
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-20-1.pdf}}
+
+\subsection{Task 2 - Errors vs the
+baseline}\label{task-2---errors-vs-the-baseline}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lrr@{}}
+\toprule\noalign{}
+Model & Accuracy & Errors \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Logistic & 0.635 & 3'245 \\
+Random forest & 0.633 & 3'265 \\
+Baseline & 0.560 & 3'915 \\
+\end{longtable}
+}
+
+The \textbf{baseline} is our control: predict ``home win'' every time,
+no features. On 8'895 test games, logistic makes \textasciitilde670
+fewer errors - that gap is the signal the features add.
+
+\pandocbounded{\includegraphics[keepaspectratio]{presentation_files/figure-pdf/unnamed-chunk-21-1.pdf}}
+
+\subsection{Task 2 - The results}\label{task-2---the-results}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Metric & Value \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Accuracy & \textasciitilde64\% \\
+ROC AUC & 0.68 \\
+Baseline & 56\%, beaten \\
+Kept model & logistic regression \\
+\end{longtable}
+}
+
+The signal carries it, not the model. Smaller-sample check (3.5k-game
+train): Acc 0.62 / AUC 0.67 - stable.
+
+{63.5\%} {accuracy · test} {0.68} {ROC AUC} {56\%} {baseline · beaten}
+
+\section{Conclusions \& next steps}\label{conclusions-next-steps}
+
+{01}{The two questions}
+
+Task 1 minutes
+
+Task 2 winner
+
+{02}{Data, cleaning \& EDA}
+
+Raw dataset
+
+Cleaning \& features
+
+Chronological split
+
+{03}{Task 1 - Minutes played}
+
+EDA
+
+Models
+
+Comparison
+
+Residuals
+
+Results
+
+{04}{Task 2 - Game winner}
+
+EDA
+
+Models
+
+Threshold
+
+Comparison
+
+Results
+
+{05}{Conclusions \& next steps}
+
+\subsection{Conclusions - the journey}\label{conclusions---the-journey}
+
+Task 1 · minutes
+
+Recent usage predicts minutes within a few minutes of error.
+
+Task 2 · winner
+
+Differentials lift accuracy above the 56\% control baseline.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}lll@{}}
+\toprule\noalign{}
+Task & Best model & Headline \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 minutes & Linear regression & RMSE 7.9, R² 0.62 \\
+2 winner & Logistic regression & Acc 64\%, AUC 0.68 \\
+\end{longtable}
+}
+
+Respect the pre-game scenario, let the differences talk.
+
+\subsection{Future improvements}\label{future-improvements}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}ll@{}}
+\toprule\noalign{}
+Direction & Idea \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tuning & hyper-parameters \\
+Context & availability, injuries \\
+Target & score margin \\
+Probabilities & calibration \\
+\end{longtable}
+}
+
+\subsection{}\label{section-1}
+
+\pandocbounded{\includegraphics[keepaspectratio]{Resources/nba-logo.png}}
+
+THANK {YOU}
+
+
+
+
+\end{document}

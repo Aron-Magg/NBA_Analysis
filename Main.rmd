@@ -1,0 +1,3369 @@
+---
+title: "NBA Analysis - Final Project"
+output:
+  html_notebook:
+    toc: true
+    toc_float: true
+    theme: flatly
+    code_folding: show
+---
+
+```{r setup, include=FALSE}
+# ---------------------------------------------------------------------------
+# SETUP CHUNK (hidden from the report)
+# ---------------------------------------------------------------------------
+# Everything in here is "plumbing": we make sure the project always finds its
+# own files and its own R package library, no matter from which folder the
+# notebook is launched. None of this is part of the data analysis itself.
+# ---------------------------------------------------------------------------
+
+# Walk up the folder tree until we find the real project root.
+# We recognise the root by the presence of three "marker" files that only
+# exist at the top of the project.
+find_project_root <- function(start = getwd()) {
+  current_dir <- normalizePath(start, winslash = "/", mustWork = TRUE) # absolute, OS-independent path
+  root_markers <- c("Main.rmd", "renv.lock", file.path("scr", "00_project_utils_v1.R")) # files that only live at the root
+
+  repeat {
+    # If the current folder contains ALL the markers, we found the root.
+    if (all(file.exists(file.path(current_dir, root_markers)))) {
+      return(current_dir)
+    }
+
+    parent_dir <- dirname(current_dir) # go one folder up
+    if (identical(parent_dir, current_dir)) {
+      # We reached the filesystem root without finding the markers -> give up.
+      stop("Unable to locate the project root starting from: ", start)
+    }
+    current_dir <- parent_dir
+  }
+}
+
+# Restore the exact package versions recorded in renv.lock so the report is
+# reproducible on any machine.
+bootstrap_renv <- function(project_root) {
+  options(repos = c(CRAN = "https://cloud.r-project.org")) # where to download packages from
+
+  if (!requireNamespace("renv", quietly = TRUE)) {
+    install.packages("renv") # install renv itself if it is missing
+  }
+
+  source(file.path(project_root, "renv", "activate.R"))      # turn on the project library
+  renv::restore(project = project_root, prompt = FALSE)      # install the locked package versions
+}
+
+project_root <- find_project_root(getwd()) # remember where the project lives
+setwd(project_root)                        # run everything relative to the root
+knitr::opts_knit$set(root.dir = project_root) # tell knitr to do the same
+bootstrap_renv(project_root)               # make sure all packages are available
+
+# Load the shared utilities. The data-cleaning code (sections 2.1 and 2.2) and
+# the regression / classification modelling code (sections 4.1 and 4.2) now live
+# directly inside this notebook, so the only script we still source is the
+# shared helper / colour-palette file.
+source(file.path(project_root, "scr", "00_project_utils_v1.R")) # shared helpers + colour palette
+
+# Number of CPU cores used by the random forest engine. We leave 2 cores free
+# for the OS / rendering, so a multi-core machine fits the forest much faster.
+# (Used in sections 4.0 and 4.2, before the modelling helper chunks define the
+# rest of the machinery, so it lives here in the setup chunk.)
+rf_num_threads <- function() {
+  max(1, parallel::detectCores() - 2)
+}
+
+# Create the output folders for figures and cleaned data if they do not exist.
+report_output_dir <- ensure_output_dir(project_root)       # Output/ folder
+data_output_dir <- ensure_preprocessed_dir(project_root)   # Dataset/preprocessed/ folder
+dir.create(file.path(report_output_dir, "figures"), recursive = TRUE, showWarnings = FALSE)
+
+# Global options for every code chunk in this report.
+knitr::opts_chunk$set(
+  echo = TRUE,       # show the code...
+  warning = FALSE,   # ...but hide warnings...
+  message = FALSE,   # ...and package start-up messages, to keep the report clean
+  fig.width = 9,     # default figure width
+  fig.height = 5,    # default figure height
+  fig.path = file.path("Output", "figures", "main-") # where saved figures go
+)
+
+# Libraries used directly inside this notebook (the scripts load their own too).
+suppressPackageStartupMessages({
+  library(dplyr)     # data manipulation (filter, mutate, group_by, ...)
+  library(ggplot2)   # all the plots
+  library(readr)     # reading/writing CSV files
+  library(tibble)    # tidy data frames
+  library(tidyr)     # reshaping data (pivot_longer / pivot_wider)
+  library(purrr)     # functional helpers (map_dfr for the threshold sweep)
+  library(slider)    # rolling windows for the leak-free "last 5 games" features
+  library(rpart)     # decision-tree engine (parsnip decision_tree + rpart)
+  library(vip)       # variable-importance plots/tables for the models
+})
+
+# Find the most recent dated snapshot of the downloaded Kaggle dataset.
+dataset_dir <- latest_dataset_dir(project_root)
+```
+
+
+
+
+# Introduction and problem setup
+
+This notebook is the **single entry point** of the project. In plain words: it is the one file you run to reproduce the entire analysis from raw data to final conclusions. Dependency management is delegated to `renv`: the setup chunk above runs `renv::restore()` and then loads the versioned scripts in the `scr/` folder.
+
+The project is split into small, navigable pieces, each with one job:
+
+- [scr/00_project_utils_v1.R](scr/00_project_utils_v1.R) - shared utilities and the colour palette.
+- [scr/01_download_dataset_v1.R](scr/01_download_dataset_v1.R) - downloads the data.
+- [README.Rmd](README.Rmd) - documents the project and how to run it.
+- Section 7 (*Usage of AI tools*) at the end of this notebook - how AI was used as support.
+
+The data cleaning for both tasks is done **directly in this notebook** (sections 2.1 and 2.2), so the whole "raw data -\> tidy table" step is visible here without jumping to a separate file. The **regression** modelling (Task 1) and the **classification** modelling (Task 2) likewise live directly in this notebook, in sections 4.1 and 4.2 respectively: there are no separate modelling scripts to source.
+
+## The two research questions
+
+### Task 1 - Predicting minutes played (REGRESSION)
+
+> Which information about a player's recent performances lets us estimate how many minutes he will play in the next game?
+
+
+### Task 2 - Predicting the winning team (CLASSIFICATION)
+
+> How informative are the recent form and the seasonal quality of the two teams in predicting the outcome of an NBA game?
+
+
+# 1. Import the data
+
+Data source: <https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores>
+
+The download is handled by [scr/01_download_dataset_v1.R](scr/01_download_dataset_v1.R), which saves the CSV files in `Dataset/historical-nba-data-and-player-box-scores/YYYY-MM-DD`.
+
+Technical note: the whole project is written in R. The only exception is the `reticulate -> kagglehub` bridge used inside the download script, limited to that one step.
+
+**Reproducibility of the report**
+
+- The notebook uses `renv` to restore the project environment.
+- R chunks can be checked with `knitr::knit("Main.rmd")`.
+- The full HTML render also requires `pandoc` to be installed locally.
+
+We start by confirming which dated data folder we are actually reading from:
+
+```{r}
+dataset_dir              # path of the most recent dataset snapshot
+list.files(dataset_dir)  # list of CSV files inside that snapshot
+```
+
+
+Each download is stored under a date-stamped folder (`YYYY-MM-DD`), so the folder name doubles as the download date. The most recent snapshot we ran the analysis on was downloaded on **`r basename(dataset_dir)`**.
+
+
+
+# 2. Data cleaning
+
+"Data cleaning" means turning the raw, messy CSV files into a tidy table that a model can actually use. The two tasks need two different tables, so we clean them separately. The heavy lifting lives in the reusable scripts; here we run them and show the main sanity checks.
+
+## 2.1 Task 1 dataset - minutes played (regression)
+
+In this section we load and clean the data we will use to build the regression model. The goal is to predict how many minutes an NBA player will play in a game, based on his previous performances. The cleaning is done step by step right here in the notebook, following the same procedure documented in `Codici/DataCleaning_Task1_EN.Rmd`.
+
+We start from the raw player box-score table and end with a tidy dataset that contains **only pre-game features**: the player's physical attributes, role, experience, and 5-game rolling averages (`avg_*_last5`) computed with `lagged_rollmean()` (which excludes the current row to avoid *data leakage*). The current game's box-score stats (`points`, `assists`, `rebounds`, `fieldGoals*`, `plusMinusPoints`, `win`, ...) are deliberately excluded from the model: they would "predict" `numMinutes` only because they come from the very same game, and they would not be available before tip-off in a real prediction.
+
+The raw player box-score table has **40 columns** and covers every game from **1947 to today** (including playoffs, pre-season and All-Star games), so before anything else we trim it down to a homogeneous, modern slice and end up with **28 columns** in the final modelling table.
+
+### Loading the data
+
+We use the raw NBA tables:
+
+- **PlayerStatistics**: statistics for each player in each game
+- **Players**: player information (height, weight, position, etc.)
+
+`lagged_rollmean()` (loaded from `scr/00_project_utils_v1.R`) plays the role of the rolling mean we will use as a feature.
+
+```{r}
+# PlayerStatistics.csv: one row per player per game (the box score).
+# Players.csv:          one row per player (height, weight, role, debut year).
+player_stats <- read_nba_csv("PlayerStatistics.csv", project_root)
+players      <- read_nba_csv("Players.csv", project_root)
+```
+
+
+
+
+### Initial filter: keeping only relevant data
+
+The dataset contains games from 1947 to today, including preseason and playoffs. To ensure homogeneous and modern data, we keep only:
+
+- **Regular Season** games (excluding playoffs, preseason, etc.)
+- Games **from 2000 onwards** (the modern game is very different from the 1950s)
+
+```{r}
+# Regular Season only, from 2000 onwards (filter on the proper Date column).
+player_stats <- filter_regular_season_from_2000(player_stats)
+
+cat("Rows remaining after filter:", nrow(player_stats), "\n")
+```
+
+
+
+
+### Cleaning the target variable: `numMinutes`
+
+`numMinutes` is the variable we want to predict. The cleaning is more delicate than it looks, so we do it in well-separated steps:
+
+1.  **Convert to numeric** (it is stored as text in the CSV).
+2.  **Inspect** the variable: look at the range, count NAs, count negative values (if any).
+3.  **Remove rows with negative minutes**: they are data errors and cannot be valid observations.
+4.  **Keep NAs as NAs for now**. They represent players who did not play in that game (DNP). We will decide what to do with them only *after* removing players who never played at all, so that NA → 0 is a semantically clean operation.
+
+```{r}
+# Convert from text to numeric
+player_stats <- player_stats %>%
+  mutate(numMinutes = as.numeric(numMinutes))
+
+# Inspect the variable BEFORE doing anything
+cat("Summary of numMinutes (before cleaning):\n")
+summary(player_stats$numMinutes)
+
+cat("\nNumber of NAs:", sum(is.na(player_stats$numMinutes)), "\n")
+cat("Number of negative values:",
+    sum(player_stats$numMinutes < 0, na.rm = TRUE), "\n")
+```
+
+```{r}
+# Remove rows with negative minutes (they are data errors)
+n_before <- nrow(player_stats)
+player_stats <- player_stats %>%
+  filter(is.na(numMinutes) | numMinutes >= 0)
+cat("Rows removed due to negative minutes:",
+    n_before - nrow(player_stats), "\n")
+```
+
+
+
+
+### Removing players who never played
+
+For the regression task we are not interested in players who never took the court in our filtered dataset (Regular Season, post-2000): they provide no signal at all about playing time.
+
+**Important nuance**: we want to remove *players*, not single rows. A player who normally plays but happens to be a DNP in a specific game must keep that DNP row: it is a useful observation for our model (the target is 0 minutes that night, and the rolling averages built from previous games are still meaningful).
+
+So the rule is:
+
+- Compute total career minutes per player **within the filtered dataset**, treating NA as 0 for the purpose of this sum.
+- Drop every row of any player whose total is 0.
+
+```{r}
+# Total minutes per player (NA treated as 0 just for this aggregation)
+career_minutes <- player_stats %>%
+  group_by(personId) %>%
+  summarise(total_minutes = sum(numMinutes, na.rm = TRUE), .groups = "drop")
+
+# Players who never played a single minute in the filtered dataset
+never_played <- career_minutes %>% filter(total_minutes == 0) %>% pull(personId)
+
+cat("Players who never played any minute (post-2000 Regular Season):",
+    length(never_played), "\n")
+
+# Drop all their rows
+n_before <- nrow(player_stats)
+player_stats <- player_stats %>%
+  filter(!personId %in% never_played)
+cat("Rows removed:", n_before - nrow(player_stats), "\n")
+cat("Rows remaining:", nrow(player_stats), "\n")
+```
+
+
+
+
+### Handling NAs in `numMinutes` (DNPs)
+
+Now that the dataset only contains players who *did* play at some point, any remaining NA in `numMinutes` is unambiguously a **DNP** (Did Not Play): a player on the roster who was inactive for that specific game. We can safely replace these NAs with 0.
+
+```{r}
+n_dnp <- sum(is.na(player_stats$numMinutes))
+cat("Remaining NAs in numMinutes (interpreted as DNPs):", n_dnp, "\n")
+
+player_stats <- player_stats %>%
+  mutate(numMinutes = replace_na(numMinutes, 0))
+
+cat("\nSummary of numMinutes (after cleaning):\n")
+summary(player_stats$numMinutes)
+
+cat("\nShare of DNP rows in the dataset:",
+    round(mean(player_stats$numMinutes == 0) * 100, 2), "%\n")
+```
+
+
+
+
+### Column selection and enrichment with player data
+
+We keep only the columns useful for the model and add players' physical characteristics (height, weight, position) through a join with the `Players` table.
+
+The "current game" box-score columns (points, rebounds, assists, ...) are kept **only** as raw inputs for the rolling features below; they are dropped before modelling so no post-game information leaks in.
+
+```{r}
+# Keep only the columns we need
+player_stats <- player_stats %>%
+  select(
+    personId, gameId, gameDate, numMinutes, points, assists, blocks, steals,
+    reboundsTotal,
+    fieldGoalsAttempted, fieldGoalsMade, threePointersAttempted, threePointersMade,
+    freeThrowsAttempted, turnovers, plusMinusPoints, win, home,
+    startingPosition, playerteamId, opponentteamId
+  )
+
+# From the Players table we take only the physical info
+players_clean <- players %>%
+  select(personId, heightInches, bodyWeightLbs, guard, forward, center, fromYear)
+
+# Join the two tables
+player_stats <- player_stats %>%
+  left_join(players_clean, by = "personId") %>%
+  mutate(gameYear = as.integer(format(gameDate, "%Y")))
+
+# Note: fromYear appears here but is a temporary column:
+# it will be used to derive 'experience' and then dropped below.
+glimpse(player_stats)
+```
+
+
+
+
+### Cleaning categorical / derived variables
+
+We fix columns that have special values or derived meaning:
+
+- `startingPosition`: missing for DNPs → set to `"DNP"`.
+- `fromYear`: used as an intermediate variable to compute `experience` (years in the NBA at game time). Once `experience` is derived, `fromYear` is **dropped**: it is not a feature in itself and would be redundant with `experience`.
+- `experience`: computed as `gameYear - fromYear`. We impute missing `fromYear` with the median *before* computing `experience`, so the two are always consistent. If `experience` is negative (rare edge cases) we clip it to 0.
+
+```{r}
+# startingPosition: NA -> "DNP"
+player_stats <- player_stats %>%
+  mutate(
+    startingPosition = replace_na(startingPosition, "DNP"),
+    startingPosition = as.factor(startingPosition)
+  )
+
+# fromYear: impute with median BEFORE computing experience, then drop
+median_fromYear <- median(player_stats$fromYear, na.rm = TRUE)
+player_stats <- player_stats %>%
+  mutate(
+    fromYear   = ifelse(is.na(fromYear), median_fromYear, fromYear),
+    experience = gameYear - fromYear,
+    experience = ifelse(experience < 0, 0, experience)
+  ) %>%
+  select(-fromYear)
+
+# NOTE: the remaining NAs below are EXPECTED at this stage. They all come from
+# columns we still have to handle in the next step (physical attributes from the
+# Players-table join, and team IDs). After that step the dataset will be NA-free.
+cat("NAs before final imputation:\n")
+colSums(is.na(player_stats))
+```
+
+
+
+
+### Imputation of remaining missing values
+
+A few NAs remain for `heightInches`, `bodyWeightLbs`, `guard`, `forward`, and `center`. These all come from the same source: players present in `PlayerStatistics` but missing from the `Players` table (the left join left their physical columns as NA). We impute the numeric columns with the median and the binary position indicators with 0 ("not classified in that role").
+
+Additionally, some rows have missing `playerteamId` or `opponentteamId`. Without knowing the team, we cannot build reliable team-level features, so we drop these rows. The dataset is large enough that losing them is not a concern.
+
+```{r}
+median_height <- median(player_stats$heightInches,  na.rm = TRUE)
+median_weight <- median(player_stats$bodyWeightLbs, na.rm = TRUE)
+
+player_stats <- player_stats %>%
+  mutate(
+    heightInches  = ifelse(is.na(heightInches),  median_height, heightInches),
+    bodyWeightLbs = ifelse(is.na(bodyWeightLbs), median_weight, bodyWeightLbs),
+    guard         = ifelse(is.na(guard),   0, guard),
+    forward       = ifelse(is.na(forward), 0, forward),
+    center        = ifelse(is.na(center),  0, center)
+  )
+
+# playerteamId and opponentteamId: rows with missing team IDs are not useful
+# (we cannot build team-level features without knowing the team), so we drop them.
+n_before <- nrow(player_stats)
+player_stats <- player_stats %>%
+  filter(!is.na(playerteamId), !is.na(opponentteamId))
+n_dropped <- n_before - nrow(player_stats)
+cat("Rows removed (missing team IDs):", n_dropped,
+    sprintf("(%.1f%% of the dataset)\n", 100 * n_dropped / n_before))
+
+# Sanity check: the dataset should now be NA-free (rolling features in the next
+# step will reintroduce NAs by design, and we handle them there).
+cat("\nNAs after imputation (should all be 0):\n")
+colSums(is.na(player_stats))
+```
+
+
+
+
+### Creating rolling features
+
+This is the most important part of the data cleaning. Instead of using the current game's statistics (which we would not know in advance!), we build **5-game rolling averages** for each player. These capture his "recent form".
+
+The lag is crucial: `lagged_rollmean()` shifts the averages forward by one position so that we never include data from the game we are trying to predict. These are the **only** player-performance features allowed as predictors.
+
+```{r}
+# Sort data: each player in chronological order (required for rolling means)
+player_stats <- player_stats %>%
+  arrange(personId, gameDate)
+
+# 5-game rolling mean per player, lagged so the current game is excluded.
+# lagged_rollmean() returns NA until a full window of 5 previous games exists.
+player_stats <- player_stats %>%
+  group_by(personId) %>% # compute the rolling features separately per player
+  mutate(
+    avg_min_last5 = lagged_rollmean(numMinutes),
+    avg_pts_last5 = lagged_rollmean(points),
+    avg_reb_last5 = lagged_rollmean(reboundsTotal),
+    avg_ast_last5 = lagged_rollmean(assists),
+    avg_stl_last5 = lagged_rollmean(steals),
+    avg_blk_last5 = lagged_rollmean(blocks),
+    avg_fga_last5 = lagged_rollmean(fieldGoalsAttempted),
+    avg_fgm_last5 = lagged_rollmean(fieldGoalsMade),
+    avg_3pa_last5 = lagged_rollmean(threePointersAttempted),
+    avg_3pm_last5 = lagged_rollmean(threePointersMade),
+    avg_fta_last5 = lagged_rollmean(freeThrowsAttempted),
+    avg_tov_last5 = lagged_rollmean(turnovers),
+    avg_pm_last5  = lagged_rollmean(plusMinusPoints),
+    avg_win_last5 = lagged_rollmean(win),
+    # How often the player started recently (previous games only -> leak-free).
+    started_flag = as.integer(startingPosition != "DNP" & !is.na(startingPosition) & startingPosition != ""),
+    start_rate_last5 = lagged_rollmean(started_flag),
+    # Did the player appear in the previous game? Proxy for rotation status.
+    played_last_game = lag(as.integer(numMinutes > 0))
+  ) %>%
+  ungroup()
+
+# Drop rows without enough history to compute the rolling average.
+# This removes:
+#   (a) the first 5 games of every player (no full window yet), and
+#   (b) every player with fewer than 6 games in total (never has a full window).
+n_before <- nrow(player_stats)
+player_stats_model <- player_stats %>%
+  filter(!is.na(avg_min_last5)) %>% # need a full 5-game history to define the features
+  select(
+    personId, gameId, gameDate, gameYear,
+    numMinutes,
+    home,
+    heightInches, bodyWeightLbs,
+    guard, forward, center,
+    experience,
+    avg_min_last5, avg_pts_last5, avg_reb_last5, avg_ast_last5,
+    avg_stl_last5, avg_blk_last5,
+    avg_fga_last5, avg_fgm_last5,
+    avg_3pa_last5, avg_3pm_last5, avg_fta_last5,
+    avg_tov_last5, avg_pm_last5, avg_win_last5,
+    start_rate_last5, played_last_game
+  ) %>%
+  mutate(
+    played_last_game = coalesce(played_last_game, 0L),
+    start_rate_last5 = coalesce(start_rate_last5, 0)
+  )
+cat("Rows removed (insufficient history):", n_before - nrow(player_stats_model), "\n")
+cat("Final rows:", nrow(player_stats_model), "\n")
+```
+
+
+
+
+### Final NA check
+
+Final sanity check on the dataset. After all the cleaning steps, we expect **zero NAs** in every column. Any NA here would be a red flag worth investigating before modelling.
+
+```{r}
+cat("Task 1 final columns:", ncol(player_stats_model), "\n") # how many features we have
+cat("\nNAs per column in the final dataset:\n")
+colSums(is.na(player_stats_model)) # should be all zeros -> clean dataset
+```
+
+```{r}
+cat("Distribution of minutes played (target):\n")
+summary(player_stats_model$numMinutes)    # distribution of the target (minutes played)
+
+cat("\nDistribution of 5-game rolling average minutes (main feature):\n")
+summary(player_stats_model$avg_min_last5) # distribution of the most important feature
+```
+
+
+
+
+### Distribution of the target
+
+The histogram below shows how minutes played are spread out. The tall bar at 0 is made of **DNPs** (Did Not Play): players who were on the roster but did not take the court.
+
+```{r}
+player_stats_model %>%
+  ggplot(aes(x = numMinutes)) +                                              # x-axis = minutes played
+  geom_histogram(binwidth = 2, fill = nba_col("accent"),                     # blue bars, 2-minute bins
+                 color = "white", alpha = 0.85) +
+  labs(
+    title = "Distribution of minutes played per game",
+    subtitle = "The 0 bar = players who did not take the court (DNP)",
+    x = "Minutes played",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 13) # clean, light theme
+```
+
+
+
+
+### Minutes by player role (active players only)
+
+Box plots compare the spread of minutes across the three role flags (guard / forward / center). A box plot shows the middle 50% of the data as a box, with a line at the median. We use the rich `Set2` Brewer palette so each role gets its own colour.
+
+```{r}
+player_stats_model %>%
+  filter(numMinutes > 0) %>%                          # ignore DNPs so we compare real playing time
+  mutate(
+    # Turn the three 0/1 role flags into a single readable label.
+    role = case_when(
+      guard == 1   ~ "Guard",
+      forward == 1 ~ "Forward",
+      center == 1  ~ "Center",
+      TRUE         ~ "Other"
+    ),
+    role = factor(role, levels = c("Guard", "Forward", "Center", "Other"))
+  ) %>%
+  ggplot(aes(x = role, y = numMinutes, fill = role)) +                  # one box per role, coloured by role
+  geom_boxplot(alpha = 0.8, outlier.size = 1.5, outlier.alpha = 0.3) +  # semi-transparent boxes, faded outliers
+  scale_fill_brewer(palette = "Set2") +                                 # rich qualitative palette
+  labs(
+    title = "Minutes played by player role",
+    subtitle = "DNPs excluded (numMinutes > 0)",
+    x = "Role",
+    y = "Minutes played",
+    fill = "Role"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### Average minutes played over time
+
+A line chart of the average minutes per year tells us whether rotations have got wider or shorter over the seasons.
+
+```{r}
+player_stats_model %>%
+  group_by(gameYear) %>%                                  # one group per calendar year
+  summarise(avg_min = mean(numMinutes), .groups = "drop") %>% # mean minutes that year
+  ggplot(aes(x = gameYear, y = avg_min)) +
+  geom_line(color = nba_col("accent"), linewidth = 1) + # blue trend line
+  geom_point(color = nba_col("orange"), size = 2.5) +   # orange markers on each year
+  labs(
+    title = "Average minutes played per year",
+    x = "Year",
+    y = "Average minutes per game"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+*Note: the sharp dip around 2021 is a COVID effect (the 2020-21 season was shortened and compressed, played largely in empty arenas). We deliberately keep that year in the dataset anyway, because the longer-term trend is downward regardless of the pandemic, so dropping it would not change the conclusion.*
+
+### Saving the clean Task 1 dataset
+
+We persist the tidy table so it can be reused outside the report (the exploratory correlation matrix for these features is shown later, in section 3.0).
+
+```{r}
+task1_output <- file.path(data_output_dir, "player_stats_clean.csv") # where to save the clean data
+write_csv(player_stats_model, task1_output)                          # persist it for reuse
+cat("Task 1 dataset saved to:", task1_output, "\n")
+```
+
+
+
+
+## 2.2 Task 2 dataset - winning team (classification)
+
+In this section we load and clean the data we will use to build the **classification model**.
+
+The unit of observation is one **game** (one row per matchup). For each game we build features for both teams from their recent performances, then collapse them into differential features that capture the relative advantage of one team over the other.
+
+### Loading the data
+
+We start from `TeamStatistics.csv` because the prediction target is at the team-game level, not the player-game level. Aggregating player statistics into team statistics ourselves would be possible but is redundant when the official team-level table is available.
+
+```{r}
+# TeamStatistics.csv: one row per team per game.
+team_stats <- read_nba_csv("TeamStatistics.csv", project_root)
+
+cat("Rows:", nrow(team_stats), "\n")
+cat("Columns:", ncol(team_stats), "\n")
+```
+
+
+
+
+### Initial filters
+
+We keep only **Regular Season** games **from 2000 onwards**, exactly as in Task 1. We filter on `gameDate` (not `gameYear`) so that the cut-off is identical to the one used in Task 1: using `gameYear >= 2000` would include part of the 1999-2000 season (games played in spring 2000), which Task 1 excludes.
+
+```{r}
+team_stats <- team_stats %>%
+  filter_regular_season_from_2000() %>%                     # modern regular-season games only
+  mutate(gameYear = as.integer(format(gameDate, "%Y")))     # calendar year of the game
+
+cat("Rows after filter:", nrow(team_stats), "\n")
+cat("Date range:", as.character(min(team_stats$gameDate)),
+    "->", as.character(max(team_stats$gameDate)), "\n")
+```
+
+
+
+
+### Selecting relevant columns
+
+We keep only the columns we will use. Some notes on what gets dropped and why:
+
+- **Current-game box-score stats** (points, rebounds, etc.) are kept *only* as raw inputs for the rolling features in the next step. They are not features themselves: they would not be available before the game.
+- **`coachId`** is fully `NA` in the dataset (verified during initial inspection), so it is dropped.
+- **`seasonWins` / `seasonLosses`** are dropped on purpose. A quick diagnostic showed that for every team-season pair, these values are *constant* across all rows: they store the **final** season record, not the pre-game record. Using them directly would leak the full-season outcome into the features. We reconstruct the true pre-game season record from scratch below.
+
+```{r}
+team_stats <- team_stats %>%
+  select(
+    gameId, gameDate, gameYear,
+    teamId, teamName,
+    opponentTeamId, opponentTeamName,
+    home, win,                                                # home flag (1/0) and the game result (win = 1)
+    teamScore, opponentScore,
+    fieldGoalsPercentage, threePointersPercentage,
+    freeThrowsPercentage, reboundsTotal,
+    assists, turnovers, steals, blocks
+  )
+
+cat("Rows:", nrow(team_stats), "| Columns:", ncol(team_stats), "\n")
+```
+
+
+
+
+### Sorting and rolling features
+
+We sort by team and date, then compute **5-game rolling averages** for each team. As in Task 1, we use `lagged_rollmean()` to avoid data leakage: each rolling feature only looks at games **strictly before** the current one.
+
+Two notes on the grouping choice:
+
+1.  **The rolling features use `group_by(teamId)`**, not `group_by(teamId, gameYear)`. At season boundaries this means the "5 previous games" for an early-season game are the last 5 games of the previous Regular Season. This is fine: those games have already been filtered to Regular Season above (playoffs are excluded), so the rolling window is always over the most recent Regular Season games available for that team, which is exactly the "recent form" signal we want. Restricting the window to within a single season would only force us to drop the first 5 games of every team-season for no real gain.
+
+2.  **`win_rate_season` is different and must reset per season.** Unlike "recent form" (which is naturally continuous across seasons), season win rate is a season-specific statistic by definition: it must restart at 0 every year. We compute it separately with `group_by(teamId, gameYear)`, using a lagged cumulative sum of `win`. The first game of each team's season will be `NA` (no prior games to average), which is correct. We also reconstruct this from scratch because the dataset's `seasonWins` / `seasonLosses` columns store the *final* season record, which would leak the season's outcome.
+
+```{r}
+# Rolling features: continuous across seasons (group by team only)
+team_stats <- team_stats %>%
+  arrange(teamId, gameDate) %>%        # chronological order per team (required for rolling means)
+  group_by(teamId) %>%                 # rolling features computed separately per team
+  mutate(
+    # recent form
+    avg_win_last5       = lagged_rollmean(win),
+    # scoring
+    avg_score_last5     = lagged_rollmean(teamScore),
+    avg_opp_score_last5 = lagged_rollmean(opponentScore),
+    # offensive efficiency
+    avg_fg_pct_last5    = lagged_rollmean(fieldGoalsPercentage),
+    avg_3p_pct_last5    = lagged_rollmean(threePointersPercentage),
+    # other stats
+    avg_reb_last5       = lagged_rollmean(reboundsTotal),
+    avg_ast_last5       = lagged_rollmean(assists),
+    avg_tov_last5       = lagged_rollmean(turnovers)
+  ) %>%
+  ungroup()
+
+# Season win rate: resets each season (group by team AND season)
+team_stats <- team_stats %>%
+  arrange(teamId, gameDate) %>%
+  group_by(teamId, gameYear) %>%       # the season win rate must RESET every new season
+  mutate(
+    games_played_pre = row_number() - 1,                  # games played so far this season (before this one)
+    wins_pre         = lag(cumsum(win), default = 0),     # wins so far this season (before this one)
+    win_rate_season  = ifelse(games_played_pre == 0, NA_real_, wins_pre / games_played_pre)
+  ) %>%
+  ungroup() %>%
+  select(-games_played_pre, -wins_pre)
+
+cat("Rolling features computed.\n")
+```
+
+
+
+
+### Adding opponent features
+
+At this point each game still appears twice in the dataset (once per team). For every row "team A vs team B", we now attach team B's rolling features as `opp_*`, so the model can compare the two teams' recent form side by side. The collapse to one row per game happens later.
+
+```{r}
+opponent_features <- team_stats %>%
+  select(
+    gameId,
+    opponentTeamId       = teamId,
+    opp_avg_win_last5    = avg_win_last5,
+    opp_avg_score_last5  = avg_score_last5,
+    opp_avg_fg_pct_last5 = avg_fg_pct_last5,
+    opp_win_rate_season  = win_rate_season
+  )
+
+team_stats <- team_stats %>%
+  left_join(opponent_features, by = c("gameId", "opponentTeamId"))
+
+cat("Opponent features added.\n")
+```
+
+
+
+
+### Differential features
+
+Instead of feeding the model two parallel sets of team features ("team\_\*" and "opp\_\*"), we compute **differences** (team minus opponent). This gives the model a single number per dimension that directly captures the relative advantage of one team over the other, which is usually a stronger signal than the two raw values.
+
+```{r}
+team_stats <- team_stats %>%
+  mutate(
+    diff_win_rate   = avg_win_last5    - opp_avg_win_last5,
+    diff_score      = avg_score_last5  - opp_avg_score_last5,
+    diff_fg_pct     = avg_fg_pct_last5 - opp_avg_fg_pct_last5,
+    diff_win_season = win_rate_season  - opp_win_rate_season
+  )
+```
+
+
+
+
+### Collapsing to one row per game
+
+The dataset currently has two rows per game, one from each team's perspective. These two rows are perfectly complementary (`win` of one = `1 - win` of the other, `diff_*` of one = `-diff_*` of the other), so keeping both would (a) duplicate information and (b) cause leakage across a random train/test split if both copies of the same game ended up on different sides.
+
+We collapse to **one row per game** by keeping only the **home team's** perspective. The target becomes `home_win`: "did the home team win this game?". This framing is the standard one in NBA win-prediction literature and is easier to interpret than an arbitrary "teamA-vs-teamB" framing.
+
+```{r}
+df_task2 <- team_stats %>%
+  filter(home == 1) %>%        # keep one row per game, from the home team's perspective
+  rename(home_win = win) %>%   # for the home team, "win" IS the target home_win
+  select(
+    gameId, gameDate, gameYear,
+    teamId, teamName,
+    opponentTeamId, opponentTeamName,
+    home_win,
+    # team rolling features
+    avg_win_last5, avg_score_last5, avg_opp_score_last5,
+    avg_fg_pct_last5, avg_3p_pct_last5,
+    avg_reb_last5, avg_ast_last5, avg_tov_last5,
+    win_rate_season,
+    # opponent rolling features
+    opp_avg_win_last5, opp_avg_score_last5,
+    opp_avg_fg_pct_last5, opp_win_rate_season,
+    # differential features
+    diff_win_rate, diff_score, diff_fg_pct, diff_win_season
+  )
+
+cat("Rows after collapse (one row per game):", nrow(df_task2), "\n")
+```
+
+
+
+
+### Final cleaning
+
+We drop rows with `NA`s. These come from two distinct sources:
+
+- The **first 5 games of each team in the dataset** (across all seasons): no full 5-game window is available yet, so the rolling features are `NA`. Note that this is a one-time cost: after a team's first 5 games, the rolling window is always full because we do not reset it at season boundaries.
+- The **first game of every team-season**: `win_rate_season` is `NA` by construction (no prior games in that season to average over). This is the binding constraint after the first season: it re-introduces \~30 NAs per season.
+
+```{r}
+n_before <- nrow(df_task2)
+df_task2 <- df_task2 %>% drop_na()
+n_dropped <- n_before - nrow(df_task2)
+
+cat("Rows removed (insufficient history):", n_dropped,
+    sprintf("(%.1f%% of the dataset)\n", 100 * n_dropped / n_before))
+cat("Final rows:", nrow(df_task2), "\n")
+cat("Columns:", ncol(df_task2), "\n")
+```
+
+
+
+
+### Quality check
+
+Sanity checks on the final dataset:
+
+- **No NAs**: every cleaning step is now closed.
+- **Target distribution**: we expect home teams to win roughly 55-60% of the time (NBA home advantage). A 50/50 split here would be a red flag, because it would mean we accidentally re-balanced the target somewhere.
+
+```{r}
+cat("Remaining NAs:", sum(is.na(df_task2)), "\n\n")
+
+cat("Target distribution (home_win):\n")
+df_task2 %>%
+  count(home_win) %>%                          # how many wins vs losses for the home team
+  mutate(pct = round(n / sum(n) * 100, 1))     # convert counts to percentages
+
+cat("\nSeasons covered:", min(df_task2$gameYear),
+    "->", max(df_task2$gameYear), "\n")
+```
+
+```{r}
+task2_output <- file.path(data_output_dir, "team_stats_clean.csv") # where to save the clean data
+write_csv(df_task2, task2_output)                                  # persist it for reuse
+cat("Task 2 dataset saved to:", task2_output, "\n")
+```
+
+
+
+
+## 2.3 Where the features come from (feature dictionary)
+
+Before any plot or model, it is worth being explicit about **what each predictor is and how it was built** from the raw CSV columns. This is the single most important guard against *data leakage*: a feature is only legitimate if it can be computed using information available **before tip-off**. The two tables below map every modelling feature back to its raw source and state whether it is leak-free.
+
+The golden rule, repeated for both tasks: the **current game's box score** (points, rebounds, the actual result, ...) is *never* a feature. Those columns enter only as raw inputs to the lagged rolling averages, which by construction look at *previous* games only (`lagged_rollmean()` shifts the window back by one game). After the rolling features are built, the raw current-game columns are dropped.
+
+**Task 1 - minutes played (regression).** Final modelling table = `player_stats_model`.
+
+| Feature | Raw source column(s) | How it is built | Leak-free? |
+|---|---|---|---|
+| `numMinutes` *(target)* | `numMinutes` (text) | parsed to numeric; negative rows dropped; DNP `NA`→0 | target |
+| `home` | `home` | kept as-is (known before the game) | ✔ |
+| `heightInches`, `bodyWeightLbs` | `Players.csv` | joined on `personId`; median-imputed | ✔ (static trait) |
+| `guard`, `forward`, `center` | `Players.csv` | role flags; `NA`→0 | ✔ (static trait) |
+| `experience` | `gameYear` − `fromYear` | years in the NBA at game time; clipped at 0; `fromYear` then dropped | ✔ |
+| `avg_min_last5` | `numMinutes` | `lagged_rollmean()` over the player's previous 5 games | ✔ (lagged) |
+| `avg_pts/reb/ast/stl/blk_last5` | `points`, `reboundsTotal`, `assists`, `steals`, `blocks` | `lagged_rollmean()` per player | ✔ (lagged) |
+| `avg_fga/fgm/3pa/3pm/fta/tov/pm_last5` | `fieldGoals*`, `threePointers*`, `freeThrowsAttempted`, `turnovers`, `plusMinusPoints` | `lagged_rollmean()` per player | ✔ (lagged) |
+| `avg_win_last5` | `win` | `lagged_rollmean()` of the player's team result | ✔ (lagged) |
+| `start_rate_last5` | `startingPosition` | share of previous 5 games started (`lagged_rollmean()` of a started-flag) | ✔ (lagged) |
+| `played_last_game` | `numMinutes` | `lag()` of "played?" indicator (previous game only) | ✔ (lagged) |
+
+*Inputs-only, dropped before modelling:* `personId`, `gameId`, `gameDate` (identifiers / ordering), `fromYear`, `startingPosition`, and every **current-game** box-score column (`points`, `assists`, `win`, ...) once its rolling average has been computed.
+
+**Task 2 - game winner (classification).** Final modelling table = `df_task2` (one row per game, home perspective).
+
+| Feature | Raw source column(s) | How it is built | Leak-free? |
+|---|---|---|---|
+| `home_win` *(target)* | `win` (home row) | the home team's result for this game | target |
+| `gameYear` | `gameDate` | calendar year (used as a coarse era control) | ✔ |
+| `avg_win_last5` | `win` | `lagged_rollmean()` over the team's previous 5 games | ✔ (lagged) |
+| `avg_score_last5`, `avg_opp_score_last5` | `teamScore`, `opponentScore` | `lagged_rollmean()` per team | ✔ (lagged) |
+| `avg_fg_pct/3p_pct_last5` | `fieldGoalsPercentage`, `threePointersPercentage` | `lagged_rollmean()` per team | ✔ (lagged) |
+| `avg_reb/ast/tov_last5` | `reboundsTotal`, `assists`, `turnovers` | `lagged_rollmean()` per team | ✔ (lagged) |
+| `win_rate_season` | `win` | lagged cumulative wins ÷ games played **so far this season** (resets each year) | ✔ (lagged, per season) |
+| `opp_avg_win/score/fg_pct_last5`, `opp_win_rate_season` | the opponent's own rolling features | the same `avg_*` / `win_rate_season`, joined from the opponent's row | ✔ (lagged) |
+| `diff_win_rate` | `avg_win_last5` − `opp_avg_win_last5` | recent-form gap (home − away) | ✔ |
+| `diff_score` | `avg_score_last5` − `opp_avg_score_last5` | recent scoring gap | ✔ |
+| `diff_fg_pct` | `avg_fg_pct_last5` − `opp_avg_fg_pct_last5` | recent shooting gap | ✔ |
+| `diff_win_season` | `win_rate_season` − `opp_win_rate_season` | season-record gap | ✔ |
+
+*Inputs-only, dropped before modelling:* `gameId`, `gameDate`, `teamId`/`teamName`, `opponentTeamId`/`opponentTeamName` (identifiers / ordering), `coachId` (all `NA`), `seasonWins`/`seasonLosses` (store the **final** record → would leak the season outcome), and the current-game box-score columns once their rolling averages are built.
+
+# 3. Exploratory data analysis (EDA)
+
+EDA means "look before you leap": we explore the data with plots and summaries to understand it *before* fitting any model. We start with the Task 1 features and then focus on Task 2, where the relationship between features and the win/loss outcome is the most interesting to visualise.
+
+## 3.0 Task 1 - exploring the minutes-played data
+
+We explore the clean Task 1 dataset (`player_stats_model`) to understand the structure, the distribution of the target variable, and the relationships between the features and minutes played. These analyses motivate the modelling choices in section 4.1. The procedure follows `Codici/EDA_Task1_EN.Rmd`; since the modelling table keeps the binary role flags (`guard` / `forward` / `center`) rather than the raw `startingPosition`, we build a single readable `role` label from them for the position-based plots.
+
+```{r}
+# Build a readable role label from the binary flags (used in the plots below).
+task1_eda <- player_stats_model %>%
+  mutate(
+    role = case_when(
+      guard == 1   ~ "Guard",
+      forward == 1 ~ "Forward",
+      center == 1  ~ "Center",
+      TRUE         ~ "Other"
+    ),
+    role = factor(role, levels = c("Guard", "Forward", "Center", "Other"))
+  )
+
+cat("Task 1 EDA rows:", nrow(task1_eda), "\n")
+cat("Task 1 EDA columns:", ncol(task1_eda), "\n")
+```
+
+
+
+
+### 3.0.1 Target distribution (all games)
+
+We start by looking at how minutes played are distributed across games. The tall bar at 0 is made of **DNPs** (Did Not Play): players on the roster who did not take the court.
+
+```{r}
+task1_eda %>%
+  ggplot(aes(x = numMinutes)) +
+  geom_histogram(binwidth = 2, fill = nba_col("accent"), color = "white", alpha = 0.85) +
+  labs(
+    title    = "Distribution of minutes played per game",
+    subtitle = "Values of 0 = players who did not take the court (DNP)",
+    x        = "Minutes played",
+    y        = "Count"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+summary(task1_eda$numMinutes)
+
+cat("\nProportion DNP (0 minutes):",
+    round(mean(task1_eda$numMinutes == 0) * 100, 1), "%\n")
+```
+
+
+
+
+### 3.0.2 Distribution excluding DNPs
+
+Since DNP players (0 minutes) behave very differently from players who actually take the court, it is useful to look at them separately.
+
+```{r}
+task1_eda %>%
+  filter(numMinutes > 0) %>%                                  # active players only
+  ggplot(aes(x = numMinutes)) +
+  geom_histogram(binwidth = 2, fill = nba_col("win"), color = "white", alpha = 0.85) +
+  labs(
+    title    = "Distribution of minutes played (active players only)",
+    subtitle = "DNPs excluded (numMinutes = 0)",
+    x        = "Minutes played",
+    y        = "Count"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 3.0.3 Minutes by player role
+
+Role is one of the most informative features: starters and big-minute roles play many more minutes than the rest. A box plot shows the middle 50% of the data as a box, with a line at the median.
+
+```{r}
+task1_eda %>%
+  filter(numMinutes > 0) %>%                                  # compare real playing time
+  ggplot(aes(x = role, y = numMinutes, fill = role)) +
+  geom_boxplot(alpha = 0.8, outlier.size = 1.5, outlier.alpha = 0.3) +
+  scale_fill_brewer(palette = "Set2") +
+  labs(
+    title = "Minutes played by player role",
+    subtitle = "DNPs excluded (numMinutes > 0)",
+    x     = "Role",
+    y     = "Minutes played",
+    fill  = "Role"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+task1_eda %>%
+  filter(numMinutes > 0) %>%
+  group_by(role) %>%
+  summarise(
+    n      = n(),
+    mean   = round(mean(numMinutes), 1),
+    median = round(median(numMinutes), 1),
+    sd     = round(sd(numMinutes), 1),
+    min    = min(numMinutes),
+    max    = max(numMinutes),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(mean))
+```
+
+
+
+
+### 3.0.4 Average minutes played over time
+
+Have minutes played changed over the years (wider rotations, faster pace)?
+
+```{r}
+task1_eda %>%
+  group_by(gameYear) %>%
+  summarise(avg_min = mean(numMinutes, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = gameYear, y = avg_min)) +
+  geom_line(color = nba_col("accent"), linewidth = 1) +
+  geom_point(color = nba_col("orange"), size = 2.5) +
+  labs(
+    title = "Average minutes played per year",
+    x     = "Year",
+    y     = "Average minutes per game"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+*Note: the sharp dip around 2021 is a COVID effect (the 2020-21 season was shortened and compressed, played largely in empty arenas). We deliberately keep that year in the dataset anyway, because the longer-term trend is downward regardless of the pandemic, so dropping it would not change the conclusion.*
+
+### 3.0.5 Rolling feature vs target
+
+We expect a strong linear relationship between the 5-game rolling average of minutes played and the current game's minutes: this is what makes `avg_min_last5` such a strong predictor.
+
+```{r}
+set.seed(42)
+task1_eda %>%
+  sample_n(min(5000, nrow(task1_eda))) %>%                    # sample for speed
+  ggplot(aes(x = avg_min_last5, y = numMinutes, color = role)) +
+  geom_point(alpha = 0.3, size = 0.8) +
+  geom_smooth(method = "lm", se = FALSE, color = "black", linewidth = 1) +
+  scale_color_brewer(palette = "Set1") +
+  labs(
+    title    = "5-game average minutes vs minutes played",
+    subtitle = "The relationship is clearly linear: a highly predictive feature",
+    x        = "avg_min_last5",
+    y        = "numMinutes",
+    color    = "Role"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 3.0.6 Correlation of rolling features with the target
+
+We rank the rolling features by their Pearson correlation with the target. Blue bars push minutes up, red bars push them down; longer bars = stronger signal.
+
+```{r}
+rolling_vars <- c(
+  "numMinutes",
+  "avg_min_last5", "avg_pts_last5", "avg_reb_last5",
+  "avg_ast_last5", "avg_stl_last5", "avg_blk_last5", "avg_fga_last5"
+)
+
+cor_with_target <- task1_eda %>%
+  select(all_of(rolling_vars)) %>%
+  drop_na() %>%
+  cor() %>%
+  .["numMinutes", ] %>%
+  as.data.frame() %>%
+  rownames_to_column("feature") %>%
+  rename(correlation = ".") %>%
+  filter(feature != "numMinutes") %>%
+  arrange(desc(abs(correlation)))
+
+cor_with_target %>%
+  ggplot(aes(x = reorder(feature, abs(correlation)),
+             y = correlation,
+             fill = correlation > 0)) +
+  geom_col(alpha = 0.85) +
+  coord_flip() +
+  scale_fill_manual(values = c("FALSE" = nba_col("loss"), "TRUE" = nba_col("accent")),
+                    labels = c("Negative", "Positive")) +
+  labs(
+    title = "Correlation of rolling features with numMinutes",
+    x     = "Feature",
+    y     = "Pearson correlation"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+
+
+
+### 3.0.7 Physical and demographic features
+
+Do taller or heavier players play more minutes, or does it depend only on role?
+
+```{r}
+set.seed(42)
+p_height <- task1_eda %>%
+  filter(numMinutes > 0) %>%
+  sample_n(min(5000, nrow(.))) %>%
+  ggplot(aes(x = heightInches, y = numMinutes)) +
+  geom_point(alpha = 0.15, size = 0.6, color = nba_col("purple")) +
+  geom_smooth(method = "lm", se = TRUE, color = nba_col("purple")) +
+  labs(title = "Height vs minutes", x = "Height (inches)", y = "Minutes") +
+  theme_minimal(base_size = 12)
+
+p_weight <- task1_eda %>%
+  filter(numMinutes > 0) %>%
+  sample_n(min(5000, nrow(.))) %>%
+  ggplot(aes(x = bodyWeightLbs, y = numMinutes)) +
+  geom_point(alpha = 0.15, size = 0.6, color = nba_col("orange")) +
+  geom_smooth(method = "lm", se = TRUE, color = nba_col("orange")) +
+  labs(title = "Weight vs minutes", x = "Weight (lbs)", y = "Minutes") +
+  theme_minimal(base_size = 12)
+
+library(patchwork)
+p_height + p_weight
+```
+
+
+
+
+Do more experienced players play more minutes? We cap experience at 25 years: beyond that the sample size is too small for a stable mean.
+
+```{r}
+task1_eda %>%
+  filter(numMinutes > 0, experience <= 25) %>%
+  group_by(experience) %>%
+  summarise(avg_min = mean(numMinutes), n = n(), .groups = "drop") %>%
+  ggplot(aes(x = experience, y = avg_min)) +
+  geom_col(fill = nba_col("cyan"), alpha = 0.85) +
+  labs(
+    title = "Average minutes by years of NBA experience",
+    x     = "Years of experience",
+    y     = "Average minutes played"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+Does playing at home affect minutes played?
+
+```{r}
+task1_eda %>%
+  mutate(home_label = ifelse(home == 1, "Home", "Away")) %>%
+  ggplot(aes(x = home_label, y = numMinutes, fill = home_label)) +
+  geom_boxplot(alpha = 0.8, outlier.size = 1.5, outlier.alpha = 0.3) +
+  scale_fill_manual(values = c("Home" = nba_col("home"), "Away" = nba_col("away"))) +
+  labs(
+    title = "Minutes played: home vs away",
+    x     = "",
+    y     = "Minutes played",
+    fill  = ""
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 3.0.8 Outliers: overtime games
+
+In the NBA a regular game lasts 48 minutes. Values above that indicate overtime.
+
+```{r}
+cat("Games with overtime (>48 min for at least one player):\n")
+task1_eda %>%
+  filter(numMinutes > 48) %>%
+  summarise(n_obs = n(), n_games = n_distinct(gameId)) %>%
+  print()
+
+task1_eda %>%
+  ggplot(aes(x = numMinutes)) +
+  geom_histogram(binwidth = 2, fill = nba_col("accent"), color = "white", alpha = 0.85) +
+  geom_vline(xintercept = 48, color = nba_col("loss"),
+             linetype = "dashed", linewidth = 1) +
+  annotate("text", x = 50, y = Inf, vjust = 2,
+           label = "48 min\n(end of regulation)", color = nba_col("loss"), size = 3.5) +
+  labs(
+    title = "Minutes distribution: the red line marks the end of regulation time",
+    x     = "Minutes played",
+    y     = "Count"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 3.0.9 Density of minutes by role
+
+```{r}
+task1_eda %>%
+  filter(numMinutes > 0) %>%
+  ggplot(aes(x = numMinutes, fill = role)) +
+  geom_density(alpha = 0.55) +
+  scale_fill_brewer(palette = "Set1") +
+  labs(
+    title = "Density of minutes by role (DNPs excluded)",
+    x     = "Minutes played",
+    y     = "Density",
+    fill  = "Role"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+Overlaying all the curves on one panel is compact but the roles partly hide each other. To read each distribution on its own, we draw the same densities split into one panel per role.
+
+```{r fig.height=6}
+task1_eda %>%
+  filter(numMinutes > 0) %>%
+  ggplot(aes(x = numMinutes, fill = role)) +
+  geom_density(alpha = 0.7) +
+  facet_wrap(~ role) +                       # one panel per role for clarity
+  scale_fill_brewer(palette = "Set1") +
+  labs(
+    title    = "Density of minutes by role - one panel per role (DNPs excluded)",
+    subtitle = "Same data as above, separated so each role's distribution is readable",
+    x        = "Minutes played",
+    y        = "Density",
+    fill     = "Role"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+
+
+
+### 3.0.10 Numerical EDA summary
+
+The plots above, condensed into one table.
+
+```{r}
+task1_eda %>%
+  summarise(
+    `N observations`      = n(),
+    `% DNP (0 minutes)`   = round(mean(numMinutes == 0) * 100, 1),
+    `Mean minutes`        = round(mean(numMinutes), 2),
+    `Median minutes`      = round(median(numMinutes), 2),
+    `SD minutes`          = round(sd(numMinutes), 2),
+    `Corr. avg_min_last5` = round(cor(numMinutes, avg_min_last5, use = "complete.obs"), 3),
+    `Corr. avg_pts_last5` = round(cor(numMinutes, avg_pts_last5, use = "complete.obs"), 3),
+    `Corr. avg_fga_last5` = round(cor(numMinutes, avg_fga_last5, use = "complete.obs"), 3)
+  ) %>%
+  pivot_longer(everything(), names_to = "Statistic", values_to = "Value") %>%
+  mutate(Value = as.character(Value))
+```
+
+
+
+
+**Key findings (Task 1):**
+
+- **`avg_min_last5`** is the feature most correlated with the target, so it will be the most important predictor in the regression model.
+- **Role** clearly separates the distributions of minutes, so the role flags are worth keeping as predictors.
+- **DNP** players behave very differently from the rest (see the summary table for the exact share); during modelling it may be worth filtering them out or treating them as a separate class.
+- **Height and weight** show weak correlations with minutes once role is controlled for.
+- **Experience** shows a non-linear trend: rookies play fewer minutes, but after a certain point minutes level off.
+- The **home/away** difference appears negligible.
+
+### 3.0.11 Correlation matrix of the features
+
+A correlation matrix shows, at a glance, which features move together: values near +1 (green) mean "they rise together", near -1 (red) mean "when one rises the other falls", and values near 0 (white) mean "no linear link". This is the right place for it - we are exploring the cleaned data, not cleaning it.
+
+```{r fig.width=8, fig.height=7}
+task1_corr_sample <- player_stats_model %>%
+  slice_sample(n = min(5000, nrow(player_stats_model))) %>% # a random sample keeps the plot fast
+  select(
+    numMinutes, avg_min_last5, avg_pts_last5, avg_reb_last5,
+    avg_ast_last5, avg_stl_last5, avg_blk_last5, avg_fga_last5,
+    experience, heightInches, bodyWeightLbs
+  )
+
+task1_corr_long <- as.data.frame(cor(task1_corr_sample, use = "complete.obs")) %>% # correlation matrix
+  tibble::rownames_to_column("feature_x") %>%                                      # row names -> a column
+  tidyr::pivot_longer(-feature_x, names_to = "feature_y", values_to = "correlation") # wide -> long for ggplot
+
+task1_corr_long %>%
+  ggplot(aes(x = feature_x, y = feature_y, fill = correlation)) + # heatmap grid
+  geom_tile(color = "white") +                                   # white borders between tiles
+  scale_fill_gradient2(low = nba_col("loss"), mid = "white",     # red -> white -> green diverging scale
+                       high = nba_col("win"), midpoint = 0) +
+  labs(
+    title = "Correlation matrix of the main Task 1 features",
+    x = NULL, y = NULL, fill = "Correlation"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1)) # rotate x labels so they do not overlap
+```
+
+
+
+
+## 3.1 Task 2 - exploring the game-winner data
+
+```{r}
+df_eda <- df_task2 %>%
+  mutate(home_win = as.factor(home_win)) # treat the target as a category, not a number
+
+cat("EDA rows:", nrow(df_eda), "\n")
+cat("EDA columns:", ncol(df_eda), "\n")
+glimpse(df_eda) # quick look at every column and its type
+```
+
+
+
+
+### 3.2 Target distribution
+
+The share of `home_win = 1` is, by itself, a direct measure of the NBA **home-court advantage**: how often the home team wins.
+
+```{r}
+df_eda %>%
+  count(home_win) %>%                                       # count wins and losses
+  mutate(pct = round(n / sum(n) * 100, 1)) %>%              # turn into percentages
+  ggplot(aes(x = home_win, y = n, fill = home_win)) +
+  geom_col(alpha = 0.85, width = 0.5) +                                   # one bar per class
+  geom_text(aes(label = paste0(pct, "%")), vjust = -0.5, size = 5) +      # print the % on top of each bar
+  scale_fill_manual(values = c("0" = nba_col("loss"),                  # red = loss, green = win
+                               "1" = nba_col("win"))) +
+  labs(
+    title = "Target distribution: home win vs home loss",
+    x = "Outcome (0 = home loss, 1 = home win)",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none") # the x-axis already labels the colours
+```
+
+
+
+
+### 3.3 Home-court advantage over time
+
+Has the home advantage been stable across seasons, or has it changed?
+
+```{r}
+df_eda %>%
+  group_by(gameYear) %>%
+  summarise(
+    home_win_pct = mean(home_win_to_numeric(home_win)) * 100, # % of home wins that year
+    n = n(),
+    .groups = "drop"
+  ) %>%
+  ggplot(aes(x = gameYear, y = home_win_pct)) +
+  geom_line(color = nba_col("accent"), linewidth = 1) +                 # blue trend line
+  geom_point(color = nba_col("orange"), size = 2.5) +                   # orange markers
+  geom_hline(yintercept = 50, linetype = "dashed", color = "gray50") +     # 50% reference (pure coin flip)
+  labs(
+    title = "Home-court advantage over time",
+    subtitle = "% of games won by the home team, by year",
+    x = "Year",
+    y = "% home wins"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 3.4 Home-court advantage by franchise
+
+Some arenas are famously tough for visitors (altitude in Denver, crowd intensity in San Antonio, ...). We compare home-win rates across teams with at least 200 games in the data.
+
+```{r fig.width=9, fig.height=8}
+df_eda %>%
+  group_by(teamName) %>%
+  summarise(
+    home_win_pct = mean(home_win_to_numeric(home_win)) * 100, # % home wins per franchise
+    n_games = n(),
+    .groups = "drop"
+  ) %>%
+  filter(n_games >= 200) %>%                                  # ignore teams with too few games
+  arrange(desc(home_win_pct)) %>%
+  ggplot(aes(x = reorder(teamName, home_win_pct), y = home_win_pct, fill = home_win_pct)) + # sort & colour by value
+  geom_col(alpha = 0.9) +                                                  # bars coloured by home-win %
+  scale_fill_gradient(low = nba_col("orange"), high = nba_col("win")) +    # orange (weak) -> green (strong)
+  geom_hline(yintercept = 50, linetype = "dashed", color = "gray50") +     # 50% reference line
+  coord_flip() +                                                           # horizontal bars (team names readable)
+  labs(
+    title = "Home advantage by team",
+    subtitle = "% home wins - teams with at least 200 games in the dataset",
+    x = NULL,
+    y = "% home wins",
+    fill = "% home wins"
+  ) +
+  theme_minimal(base_size = 11)
+```
+
+
+
+
+### 3.5 Recent-form features
+
+Rolling features capture a team's "form" over its last 5 games. If recent form matters, the boxes for wins (green) and losses (red) should be clearly shifted.
+
+```{r}
+df_eda %>%
+  ggplot(aes(x = home_win, y = avg_win_last5, fill = home_win)) +          # win rate over last 5 games
+  geom_boxplot(alpha = 0.8, outlier.size = 0.5, outlier.alpha = 0.3) +
+  scale_fill_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "5-game win rate: home wins vs home losses",
+    x = "Outcome (0 = loss, 1 = win)",
+    y = "avg_win_last5"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+```{r}
+df_eda %>%
+  ggplot(aes(x = home_win, y = avg_score_last5, fill = home_win)) +        # points scored over last 5 games
+  geom_boxplot(alpha = 0.8, outlier.size = 1.5, outlier.alpha = 0.3) +
+  scale_fill_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "Average points over the last 5 games: home wins vs home losses",
+    x = "Outcome (0 = loss, 1 = win)",
+    y = "avg_score_last5"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+
+
+
+### 3.6 Correlation of features with the target
+
+We rank features by their Pearson correlation with the outcome. Green bars push towards a home win, red bars push towards a home loss; longer bars = stronger signal.
+
+```{r}
+numeric_features <- c(
+  "avg_win_last5", "avg_score_last5", "avg_fg_pct_last5",
+  "avg_3p_pct_last5", "avg_reb_last5", "avg_ast_last5",
+  "avg_tov_last5", "win_rate_season",
+  "diff_win_rate", "diff_score", "diff_fg_pct", "diff_win_season"
+)
+
+df_eda %>%
+  mutate(home_win_num = home_win_to_numeric(home_win)) %>% # numeric 0/1 target for correlation
+  select(home_win_num, all_of(numeric_features)) %>%
+  cor(use = "complete.obs") %>%                            # correlation matrix
+  as.data.frame() %>%
+  rownames_to_column("feature") %>%
+  select(feature, correlation = home_win_num) %>%          # keep only the column vs the target
+  filter(feature != "home_win_num") %>%                    # drop the target's self-correlation (=1)
+  arrange(desc(abs(correlation))) %>%                       # sort by strength
+  ggplot(aes(x = reorder(feature, abs(correlation)), y = correlation, fill = correlation > 0)) +
+  geom_col(alpha = 0.85) +
+  coord_flip() +
+  scale_fill_manual(
+    values = c("FALSE" = nba_col("loss"), "TRUE" = nba_col("win")), # red = negative, green = positive
+    labels = c("Negative", "Positive")
+  ) +
+  labs(
+    title = "Correlation of features with the target (home_win)",
+    x = "Feature",
+    y = "Pearson correlation",
+    fill = "Direction"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 3.7 Differential features
+
+Differential features (`home team - away team`) capture the *relative* advantage of one team over the other - usually a stronger signal than the raw numbers.
+
+```{r}
+df_eda %>%
+  ggplot(aes(x = home_win, y = diff_win_rate, fill = home_win)) +
+  geom_boxplot(alpha = 0.8, outlier.size = 0.5, outlier.alpha = 0.3) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40") +      # 0 = both teams equally in form
+  scale_fill_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "Recent win-rate difference by outcome",
+    subtitle = "Positive values = home team is in better form than the opponent",
+    x = "Outcome (0 = loss, 1 = win)",
+    y = "diff_win_rate"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+```{r}
+df_eda %>%
+  ggplot(aes(x = home_win, y = diff_score, fill = home_win)) +
+  geom_boxplot(alpha = 0.8, outlier.size = 0.5, outlier.alpha = 0.3) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40") +
+  scale_fill_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "Average points difference by outcome",
+    subtitle = "Positive values = home team has been outscoring the opponent",
+    x = "Outcome (0 = loss, 1 = win)",
+    y = "diff_score"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+```{r}
+set.seed(42) # make the random sample reproducible
+
+df_eda %>%
+  sample_n(min(5000, nrow(df_eda))) %>%                                   # sample for a readable scatter
+  ggplot(aes(x = diff_win_rate, y = diff_score, color = home_win)) +
+  geom_jitter(alpha = 0.3, size = 0.8, width = 0.03) +                    # jitter spreads overlapping points
+  scale_color_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "Win-rate difference vs score difference",
+    x = "diff_win_rate",
+    y = "diff_score",
+    color = "home_win"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 3.8 Season win rate
+
+Unlike the 5-game features, `win_rate_season` measures a team's overall quality across the whole season - a more stable signal than a hot/cold streak.
+
+```{r}
+df_eda %>%
+  ggplot(aes(x = home_win, y = win_rate_season, fill = home_win)) +
+  geom_boxplot(alpha = 0.8, outlier.size = 0.5, outlier.alpha = 0.3) +
+  scale_fill_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "Season win rate: home wins vs home losses",
+    x = "Outcome (0 = loss, 1 = win)",
+    y = "win_rate_season"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+
+
+
+### 3.9 Numerical EDA summary
+
+The plots above, condensed into one table: average feature values split by outcome.
+
+```{r}
+df_eda %>%
+  group_by(home_win) %>%
+  summarise(
+    n = n(),
+    avg_win_last5 = round(mean(avg_win_last5, na.rm = TRUE), 3),
+    avg_score_last5 = round(mean(avg_score_last5, na.rm = TRUE), 1),
+    avg_fg_pct_last5 = round(mean(avg_fg_pct_last5, na.rm = TRUE), 3),
+    win_rate_season = round(mean(win_rate_season, na.rm = TRUE), 3),
+    diff_win_rate = round(mean(diff_win_rate, na.rm = TRUE), 3),
+    diff_score = round(mean(diff_score, na.rm = TRUE), 2),
+    .groups = "drop"
+  )
+```
+
+
+
+
+### 3.10 Correlation matrix of the Task 2 features
+
+```{r fig.width=9, fig.height=8}
+task2_corr_features <- c(
+  "avg_win_last5", "avg_score_last5", "avg_fg_pct_last5", "avg_3p_pct_last5",
+  "avg_reb_last5", "avg_ast_last5", "avg_tov_last5", "win_rate_season",
+  "opp_avg_win_last5", "opp_avg_score_last5", "opp_avg_fg_pct_last5", "opp_win_rate_season",
+  "diff_win_rate", "diff_score", "diff_fg_pct", "diff_win_season"
+)
+
+task2_corr_long <- df_eda %>%
+  mutate(home_win_num = home_win_to_numeric(home_win)) %>%
+  select(home_win_num, all_of(task2_corr_features)) %>%
+  cor(use = "complete.obs") %>%
+  as.data.frame() %>%
+  tibble::rownames_to_column("feature_x") %>%
+  tidyr::pivot_longer(-feature_x, names_to = "feature_y", values_to = "correlation")
+
+task2_corr_long %>%
+  ggplot(aes(x = feature_x, y = feature_y, fill = correlation)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient2(low = nba_col("loss"), mid = "white",
+                       high = nba_col("win"), midpoint = 0) +
+  labs(
+    title = "Correlation matrix of the main Task 2 features",
+    x = NULL, y = NULL, fill = "Correlation"
+  ) +
+  theme_minimal(base_size = 10) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+
+
+
+**Key findings (Task 2):**
+
+- The target (`home_win`) is **moderately imbalanced** (\~58.7% home wins vs \~41.3% home losses). This share is itself the most direct measure of the NBA home-court advantage. No oversampling is needed, but evaluation should rely on AUC and F1 in addition to accuracy.
+- The **home-court advantage is not constant over time**: stable around \~60% from 2000 to 2019, then a sharp drop to \~53% during the COVID era (2020-21 empty arenas) and only a partial recovery since (\~55-56%). This is a real, documented effect rather than noise.
+- The home advantage **varies substantially by franchise**: above 62% for teams like Spurs, Thunder, Nuggets (the altitude effect for Denver is well documented) and Mavericks, and below 50% for historically weak franchises such as Bobcats and Wizards.
+- **Differential features are the strongest predictors.** `diff_win_season`, `diff_win_rate` and `win_rate_season` lead by a clear margin. The pattern is consistent: predictors built around *winning* outperform predictors built around *scoring volume*.
+- **Scoring volume alone is nearly useless.** `avg_score_last5` barely correlates with the target: teams that score a lot also concede a lot. Only when scoring is *differential* (`diff_score`) does it become moderately informative.
+- **Full-season form beats recent form.** `win_rate_season` outperforms `avg_win_last5`, suggesting a team's overall quality matters more than its hot/cold streak. Both are kept in the model: they capture different time scales.
+- **No single feature exceeds \~0.30 correlation with the target.** NBA outcomes are inherently noisy: realistic accuracy benchmarks for game-winner prediction are in the 65-70% range. A "predict home win" baseline already reaches \~58.7%.
+- Some **multicollinearity** is present between the differential features (especially `diff_win_rate` and `diff_score`). Tree-based models handle this naturally; linear models benefit from regularisation (lasso/ridge).
+
+# 4. Modelling
+
+This is where the two tasks diverge sharply, and we keep them in separate sub-sections to make the distinction explicit:
+
+- **4.1 is REGRESSION** (predict a continuous number: minutes played).
+- **4.2 is CLASSIFICATION** (predict a category: home win / home loss).
+
+Both follow the same `tidymodels` recipe -\> workflow -\> fit -\> evaluate pattern, and both use a **temporal** two-way `training / test` split: every model is *fit* on the older games and *compared once* on the most recent games, where we keep the better one.
+
+## 4.0 How we split the data (before any training)
+
+Before training a single model, we split the data. This order matters: if we touched the test set while building a model, our error estimate would be optimistic and dishonest. So the **split comes first**, and the test set is locked away until the very end.
+
+We use a **temporal two-way split**. Both datasets are sorted by `gameDate`, then cut in time:
+
+- **Training (oldest 70%)** - the models learn their parameters on the *earlier* games.
+- **Test (most recent 30%)** - touched **once**, at the end, to measure how well the models predict *future* games they have never seen.
+
+Why temporal instead of a random split? Predicting basketball is a forecasting problem: in practice we always know the past and want to predict games that have not happened yet. A random split would leak future games into the training set, giving an optimistically biased error estimate. A time split (`rsample::initial_time_split()`) mirrors the real deployment setting honestly, and it is deterministic (no seed needed). `gameDate` is used only to *order* the rows for the split; it is never fed to the models as a predictor.
+
+```{r}
+# A tiny illustration of the temporal two-way split logic with rsample, on the
+# real frame, so the mechanics are visible before we apply it inside the models.
+suppressPackageStartupMessages(library(rsample))
+
+# initial_time_split keeps the data in its current row order, so we sort by
+# gameDate first: the oldest games go to training, the most recent to test.
+player_stats_ordered <- player_stats_model %>% arrange(gameDate)
+split_demo <- rsample::initial_time_split(player_stats_ordered, prop = 0.7)
+
+split_sizes <- tibble::tibble(
+  set = factor(c("Training", "Test"), levels = c("Training", "Test")),
+  rows = c(
+    nrow(rsample::training(split_demo)),
+    nrow(rsample::testing(split_demo))
+  )
+) %>%
+  mutate(pct = round(rows / sum(rows) * 100, 1))
+
+split_sizes
+
+# Confirm the time cut: training ends where test begins.
+cat("Training games:",
+    as.character(min(rsample::training(split_demo)$gameDate)), "->",
+    as.character(max(rsample::training(split_demo)$gameDate)), "\n")
+cat("Test games:    ",
+    as.character(min(rsample::testing(split_demo)$gameDate)), "->",
+    as.character(max(rsample::testing(split_demo)$gameDate)), "\n")
+```
+
+```{r}
+# Visualise the split as a single stacked bar: it makes the 70/30 proportion
+# immediately obvious.
+split_sizes %>%
+  ggplot(aes(x = "", y = rows, fill = set)) +
+  # reverse = TRUE so the bar reads Training first (left), then Test, after the flip
+  geom_col(width = 0.5, alpha = 0.9, position = position_stack(reverse = TRUE)) +
+  geom_text(aes(label = paste0(set, "\n", pct, "%")),
+            position = position_stack(vjust = 0.5, reverse = TRUE), color = "white", size = 4.5) +
+  scale_fill_manual(values = c(
+    "Training" = nba_col("accent"),
+    "Test"     = nba_col("loss")
+  )) +
+  coord_flip() +
+  labs(
+    title = "Two-way data split: train / test",
+    subtitle = "Oldest 70% of games train; the most recent 30% are the locked-away test set",
+    x = NULL, y = "Rows"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+
+
+
+### How much data we train on
+
+The clean Task 1 table has **hundreds of thousands of rows**. Rather than sub-sampling, we train the models on the **whole cleaned dataset**: the random forest now uses the multi-threaded `ranger` engine (see the Task 1 modelling helpers in `4.1`), so fitting on every row is fast even on a laptop. The 70/30 **temporal** train/test split (oldest games train, most recent games test) is deterministic, so the experiment is fully **reproducible**.
+
+```{r}
+#| label: task1-threads
+cat("Random forest engine: ranger (multi-threaded)\n")
+cat("CPU cores used (system cores - 2):", rf_num_threads(), "\n")
+cat("Training on the full cleaned dataset:", nrow(player_stats_model), "rows\n")
+```
+
+
+
+
+### 4.0.1 Sampling: what we sample, and what we do not
+
+The word "sampling" shows up in three different places in this report, and they are **not** the same thing. Mixing them up is a classic source of confusion, so we separate them explicitly. Crucially, **none of the reported headline metrics is computed on a random sub-sample** - they all come from the full datasets.
+
+1. **The temporal train/test split is *not* random.** `rsample::initial_time_split()` sorts the rows by `gameDate` and cuts in time: the oldest 70% train, the most recent 30% test (`4.0`). There is no random draw at all - the split is deterministic and needs no seed. This is the only split that produces the reported test metrics.
+
+2. **Random sub-samples are used *only* to keep some plots and diagnostics fast and readable.** A scatter plot of 700k points is an unreadable ink blob, and `performance::check_model()` on the full training set would be needlessly slow. So a handful of *visual* steps draw a reproducible random sample (`set.seed(42)` or `set.seed(123)` + `slice_sample()` / `sample_n()`, with n ≈ 5,000-20,000): the feature scatter plots in `3`, the correlation-matrix sample, and the `check_model()` panel in `4.1.1`. These samples affect **pixels only** - never a single reported number.
+
+3. **The smaller-sample training experiment (`4.3`) is a deliberate robustness check.** There we *intentionally* train the models on a fraction of the data to see whether the conclusions survive. It is an experiment about sample size, not a shortcut - and the full-data numbers remain the headline results.
+
+**Reproducibility.** Every random draw in this report is seeded, so re-running the notebook reproduces the exact same samples, the exact same sub-sampled experiment, and therefore the exact same figures and numbers.
+
+## 4.1 Task 1 - REGRESSION: predicting minutes played
+
+For Task 1 we compare three regression models:
+
+- a **linear regression**, used as an interpretable baseline ("draw the best straight line through the data");
+- a **decision tree**, a simple, readable model that splits the data into rules ("if recent minutes \> X and started recently, then ...");
+- a **random forest**, used to capture non-linear relationships and interactions ("a committee of many decision trees voting together").
+
+The Task 1 modelling helpers below were previously kept in a separate script; they now live directly in the notebook. They follow the tidymodels pattern (recipe → workflow → fit → evaluate): all predictors are strictly **pre-game** (physical attributes, role flags, experience, lagged rolling box-score averages, the home indicator), the train/test split is **temporal**, and the linear model and random forest are fit on the training set and compared once on the same test set, keeping the lower-RMSE model.
+
+```{r task1-helpers}
+suppressPackageStartupMessages({
+  library(parsnip)
+  library(ranger)
+  library(recipes)
+  library(rsample)
+  library(workflows)
+  library(yardstick)
+})
+
+prepare_task1_model_data <- function(player_stats_model,
+                                     sample_size = NULL,
+                                     seed = 123) {
+  # Remove identifiers that should not be used as predictors and keep the
+  # modelling data compact enough for a notebook run. All predictors below are
+  # strictly pre-game: physical attributes, role flags, experience, rolling
+  # box-score averages built only on previous games, and the home indicator.
+  #
+  # We sort chronologically by gameDate FIRST, then drop it: the temporal
+  # train/test split (see split_regression_data) needs the rows to be in time
+  # order, but gameDate itself must not become a predictor. If a sub-sample is
+  # requested we draw it before sorting and re-sort afterwards, so the temporal
+  # order of the modelling data is always preserved.
+  model_data <- player_stats_model %>%
+    arrange(gameDate)
+
+  if (!is.null(sample_size) && nrow(model_data) > sample_size) {
+    set.seed(seed)
+    model_data <- model_data %>%
+      slice_sample(n = sample_size) %>%
+      arrange(gameDate)
+  }
+
+  model_data %>%
+    select(
+      -personId,
+      -gameId,
+      -gameDate
+    )
+}
+
+split_regression_data <- function(data, prop = 0.7, seed = 123) {
+  # TEMPORAL train/test split: the data is already sorted chronologically (see
+  # prepare_task1_model_data), so initial_time_split() puts the OLDEST `prop`
+  # fraction of games in training and the most RECENT games in testing. This
+  # mimics the real prediction setting ("learn from the past, predict the
+  # future") and avoids the optimistic leakage of a random split, where future
+  # games could end up in the training set. `seed` is kept for API
+  # compatibility but a time split is deterministic.
+  rsample::initial_time_split(data, prop = prop)
+}
+
+build_task1_recipe <- function(train_data) {
+  # Minimal preprocessing aligned with the lecture material:
+  #  - dummy-encode the categorical predictor (startingPosition);
+  #  - drop zero-variance predictors that could appear after the sampling.
+  recipes::recipe(numMinutes ~ ., data = train_data) %>%
+    recipes::step_dummy(recipes::all_nominal_predictors()) %>%
+    recipes::step_zv(recipes::all_predictors())
+}
+
+build_task1_linear_workflow <- function(train_data) {
+  # Linear regression baseline: linear_reg() + set_engine("lm").
+  linear_spec <- parsnip::linear_reg() %>%
+    parsnip::set_engine("lm") %>%
+    parsnip::set_mode("regression")
+
+  workflows::workflow() %>%
+    workflows::add_recipe(build_task1_recipe(train_data)) %>%
+    workflows::add_model(linear_spec)
+}
+
+build_task1_rf_workflow <- function(train_data, trees = 100, min_n = 5) {
+  # Random forest spec using the multi-threaded `ranger` engine. ranger is
+  # equivalent to randomForest but uses every available core, so we can fit on
+  # the full dataset quickly. `importance = "permutation"` keeps vip() working.
+  rf_spec <- parsnip::rand_forest(
+    trees = trees,
+    min_n = min_n
+  ) %>%
+    parsnip::set_engine("ranger",
+                        importance = "permutation",
+                        num.threads = rf_num_threads()) %>%
+    parsnip::set_mode("regression")
+
+  workflows::workflow() %>%
+    workflows::add_recipe(build_task1_recipe(train_data)) %>%
+    workflows::add_model(rf_spec)
+}
+
+regression_metric_set <- yardstick::metric_set(
+  yardstick::rmse,
+  yardstick::mae,
+  yardstick::rsq
+)
+
+predict_task1_workflow <- function(fitted_workflow, new_data) {
+  preds <- predict(fitted_workflow, new_data = new_data)
+  new_data %>%
+    mutate(
+      .pred = preds$.pred,
+      residual = numMinutes - .pred
+    )
+}
+
+regression_metrics <- function(predictions, model_name) {
+  # Summarize regression quality with rmse, mae and rsq.
+  regression_metric_set(
+    predictions,
+    truth = numMinutes,
+    estimate = .pred
+  ) %>%
+    tidyr::pivot_wider(names_from = .metric, values_from = .estimate) %>%
+    select(-.estimator) %>%
+    mutate(model = model_name, .before = 1)
+}
+
+summarise_test_errors <- function(predictions, model_name) {
+  # Produce a human-readable error breakdown to be reused in the conclusions.
+  residual <- predictions$residual
+  tibble::tibble(
+    model = model_name,
+    n_test = length(residual),
+    rmse_min = sqrt(mean(residual^2, na.rm = TRUE)),
+    mae_min = mean(abs(residual), na.rm = TRUE),
+    median_abs_err_min = stats::median(abs(residual), na.rm = TRUE),
+    p90_abs_err_min = stats::quantile(abs(residual), 0.9, na.rm = TRUE, names = FALSE),
+    bias_min = mean(residual, na.rm = TRUE),
+    pct_within_5min = mean(abs(residual) <= 5, na.rm = TRUE) * 100
+  )
+}
+
+run_task1_models <- function(player_stats_model,
+                             sample_size = NULL,
+                             split_prop = 0.7,
+                             trees = 100,
+                             min_n = 5,
+                             seed = 123) {
+  # Execute the full Task 1 modelling workflow end-to-end using tidymodels.
+  # We use a simple two-way train / test split: both models are fit on the
+  # training set and compared once on the same test set; the better one (lower
+  # RMSE) is kept.
+  model_data <- prepare_task1_model_data(
+    player_stats_model = player_stats_model,
+    sample_size = sample_size,
+    seed = seed
+  )
+
+  split <- split_regression_data(model_data, prop = split_prop, seed = seed)
+  train_data <- rsample::training(split)
+  test_data <- rsample::testing(split)
+
+  # Fit both models on the training set only.
+  linear_workflow <- build_task1_linear_workflow(train_data) %>%
+    parsnip::fit(train_data)
+
+  set.seed(seed)
+  random_forest_workflow <- build_task1_rf_workflow(
+    train_data = train_data,
+    trees = trees,
+    min_n = min_n
+  ) %>%
+    parsnip::fit(train_data)
+
+  # Evaluate both models once on the same test set and compare them there.
+  linear_test_predictions <- predict_task1_workflow(linear_workflow, test_data)
+  random_forest_test_predictions <- predict_task1_workflow(random_forest_workflow, test_data)
+
+  test_metrics <- bind_rows(
+    regression_metrics(linear_test_predictions, "Linear regression"),
+    regression_metrics(random_forest_test_predictions, "Random forest")
+  )
+
+  # The kept model is simply the one with the lower test RMSE.
+  selected_model <- test_metrics %>%
+    arrange(rmse) %>%
+    slice(1) %>%
+    pull(model)
+
+  # Detailed error summaries that feed the conclusions of the report.
+  test_error_summary <- bind_rows(
+    summarise_test_errors(linear_test_predictions, "Linear regression"),
+    summarise_test_errors(random_forest_test_predictions, "Random forest")
+  )
+
+  list(
+    model_data = model_data,
+    split = split,
+    train_data = train_data,
+    test_data = test_data,
+    linear_workflow = linear_workflow,
+    linear_predictions = linear_test_predictions,
+    linear_final_workflow = linear_workflow,
+    random_forest_workflow = random_forest_workflow,
+    random_forest_predictions = random_forest_test_predictions,
+    random_forest_final_workflow = random_forest_workflow,
+    test_metrics = test_metrics,
+    test_error_summary = test_error_summary,
+    selected_model = selected_model
+  )
+}
+```
+
+```{r}
+task1_models <- run_task1_models(
+  player_stats_model = player_stats_model, # the clean Task 1 data
+  sample_size = NULL,                      # NULL = train on the full cleaned dataset
+  split_prop = 0.7,                        # 70% train, 30% test (two-way split)
+  trees = 100,                             # number of trees in the random forest
+  seed = 123                               # fixed seed = reproducible results
+)
+
+cat("Rows used for Task 1 modelling:", nrow(task1_models$model_data), "\n")
+cat("Training rows:", nrow(task1_models$train_data), "\n")
+cat("Test rows:", nrow(task1_models$test_data), "\n")
+
+task1_best_model <- task1_models$test_metrics %>%   # best model on the test set...
+  arrange(rmse) %>%                                 # ...is the one with the lowest error (RMSE)
+  slice(1)
+
+task1_best_test <- task1_models$test_metrics %>%     # its score on the test set
+  filter(model == task1_models$selected_model)
+```
+
+
+
+
+Both models are fit on the **training** set and compared **once** on the same **test** set; we keep the one with the lower RMSE. The test set is only ever used for this final comparison - we never fit on it - so the reported error is an honest estimate of how the model behaves on new games.
+
+### 4.1.1 Linear regression
+
+```{r}
+summary(workflows::extract_fit_engine(task1_models$linear_final_workflow)) # the classic lm() summary
+```
+
+
+
+
+The linear regression is a solid baseline for estimating `numMinutes`. The coefficient of `avg_min_last5` matters most, because recent minutes are a direct signal of the player's role in the rotation. Read the coefficients with care: many box-score variables are correlated, and some relationships are not perfectly linear.
+
+```{r}
+task1_models$linear_predictions %>%
+  ggplot(aes(x = numMinutes, y = .pred)) +                                 # real vs predicted minutes
+  geom_point(alpha = 0.25, color = nba_col("accent")) +                 # blue points
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +             # perfect-prediction diagonal
+  labs(
+    title = "Linear regression: actual vs predicted minutes",
+    x = "Actual minutes",
+    y = "Predicted minutes"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+#### How to read the residual plots
+
+The two plots below are the standard diagnostic pair for any regression model, so it is worth stating plainly how to read them - the same reading applies to the random-forest plots in `4.1.2`.
+
+A **residual** is simply `residual = actual − predicted`: how far off a single prediction was, in minutes. A positive residual means the model **under-predicted** (the player actually played more than we said); a negative residual means it **over-predicted**.
+
+- **Residuals vs predicted (the scatter).** Ideally this is a shapeless horizontal band centred on the dashed zero line. We look for two warning signs: *curvature* (a smile/frown shape) would say the relationship is not really linear, and a *funnel* (the spread widening as predictions grow) would signal **heteroskedasticity** - the model being more uncertain for some players than others.
+- **Error histogram.** Ideally a symmetric bell centred on 0: centred means the model is **unbiased** (it does not systematically over- or under-shoot), and the width of the bell is roughly the RMSE - the typical size of an error.
+
+One structural feature is expected here and is *not* a model defect: a diagonal floor of points on the left of the scatter. These are the **DNP rows** (players who logged 0 minutes): the model cannot predict a negative number of minutes, so for a true value of 0 it can only over-predict, producing a band of negative residuals. We isolate and quantify exactly this effect in `5.1.1`.
+
+```{r}
+task1_models$linear_predictions %>%
+  ggplot(aes(x = .pred, y = residual)) +                                   # residual = error of each prediction
+  geom_point(alpha = 0.25, color = nba_col("purple")) +                 # purple points
+  geom_hline(yintercept = 0, linetype = "dashed") +                        # 0 = a perfect prediction
+  labs(
+    title = "Linear regression: residuals",
+    x = "Predicted minutes",
+    y = "Residual"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+task1_models$linear_predictions %>%
+  ggplot(aes(x = residual)) +
+  geom_histogram(bins = 30, fill = nba_col("accent"), color = "white") + # blue error histogram
+  labs(
+    title = "Linear regression: distribution of errors",
+    x = "Residual",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+#### Linear regression diagnostics (`check_model`)
+
+Before trusting the linear model we check its assumptions with `performance::check_model()`. It draws several diagnostic panels at once (posterior-predictive fit, linearity, homogeneity of variance, influential points, collinearity and normality of residuals). To keep the panels readable we fit a compact `lm()` on a reproducible sample of the training data, using the same pre-game predictors of the full model.
+
+```{r}
+#| fig-width: 9
+#| fig-height: 11
+suppressPackageStartupMessages({
+  library(performance)
+  library(see)
+})
+
+set.seed(123)
+task1_diag_sample <- task1_models$train_data %>%        # the training set
+  slice_sample(n = min(20000, nrow(task1_models$train_data)))
+
+# A compact linear model (a readable subset of the pre-game predictors) so the
+# check_model() panels stay legible while still reflecting the full model.
+task1_lm_diag <- lm(
+  numMinutes ~ avg_min_last5 + avg_pts_last5 + avg_reb_last5 + avg_ast_last5 +
+    avg_fga_last5 + experience + heightInches + bodyWeightLbs,
+  data = task1_diag_sample
+)
+
+performance::check_model(task1_lm_diag)
+```
+
+
+
+
+The diagnostic panels show that the linear assumptions are not perfectly satisfied: the linearity and the homogeneity-of-variance lines are not completely flat, so the relationship between the predictors and `numMinutes` is not fully linear and the spread of the residuals changes across fitted values. This explains why the linear model is a strong baseline but still makes structured errors for some groups of players - and motivates the more flexible random forest below.
+
+### 4.1.2 Random forest
+
+```{r}
+workflows::extract_fit_engine(task1_models$random_forest_final_workflow) # the fitted random forest object
+```
+
+```{r}
+task1_rf_importance <- vip::vi(                                            # variable importance...
+  workflows::extract_fit_parsnip(task1_models$random_forest_final_workflow)
+) %>%
+  slice_head(n = 12)                                                       # ...top 12 features
+
+task1_rf_importance
+```
+
+```{r}
+task1_rf_importance %>%
+  ggplot(aes(x = reorder(Variable, Importance), y = Importance, fill = Importance)) + # sort & colour by importance
+  geom_col(alpha = 0.95) +                                                 # bars coloured by importance
+  scale_fill_gradient(low = nba_col("cyan"), high = nba_col("purple")) +   # cyan (low) -> purple (high)
+  coord_flip() +
+  labs(
+    title = "Random forest: most important features (Task 1)",
+    x = NULL, y = "Importance", fill = "Importance"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+The random forest does not assume a straight-line relationship between predictors and target. That is useful for minutes played, because playing time depends on combinations of role, recent form, statistics, experience and team context.
+
+```{r}
+task1_models$random_forest_predictions %>%
+  ggplot(aes(x = numMinutes, y = .pred)) +
+  geom_point(alpha = 0.25, color = nba_col("win")) +                    # green points
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Random forest: actual vs predicted minutes",
+    x = "Actual minutes",
+    y = "Predicted minutes"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+task1_models$random_forest_predictions %>%
+  ggplot(aes(x = .pred, y = residual)) +                                  # residual = error of each prediction
+  geom_point(alpha = 0.25, color = nba_col("win")) +                    # green points
+  geom_hline(yintercept = 0, linetype = "dashed") +                       # 0 = a perfect prediction
+  labs(
+    title = "Random forest: residuals vs predicted minutes",
+    x = "Predicted minutes",
+    y = "Residual"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+task1_models$random_forest_predictions %>%
+  ggplot(aes(x = residual)) +
+  geom_histogram(bins = 30, fill = nba_col("win"), color = "white") +    # green error histogram
+  labs(
+    title = "Random forest: distribution of errors",
+    x = "Residual",
+    y = "Count"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+The random forest residual plot is more tightly centred around zero than the linear-regression one, and its error histogram is narrower: most errors are smaller and more concentrated. Some structure and a few large errors remain, but overall the forest reduces the prediction error compared with the linear model. Reading these plots with the guide above, the same diagonal floor of over-predicted DNP rows is visible here too - it is a property of the data, not of the model - and `5.1.1` confirms that this band is where most of the error lives for both models.
+
+### 4.1.3 Decision tree
+
+A single **decision tree** sits between the linear model and the random forest: it is non-linear (like the forest) but stays small and **readable** (like the baseline). It repeatedly splits the data on the most informative feature ("recent minutes above/below a threshold", ...), producing a flowchart of rules. We fit it on the same development split used above.
+
+```{r}
+suppressPackageStartupMessages({
+  library(parsnip)
+  library(workflows)
+  library(recipes)
+  library(yardstick)
+})
+
+# Reuse the exact split that run_task1_models() already produced, so the three
+# models are fit on the same training set and compared on the same test set.
+task1_train_data <- task1_models$train_data  # training set
+task1_test_data  <- task1_models$test_data   # untouched test set
+
+task1_tree_recipe <- recipes::recipe(numMinutes ~ ., data = task1_train_data) %>%
+  recipes::step_dummy(recipes::all_nominal_predictors()) %>%
+  recipes::step_zv(recipes::all_predictors())
+
+task1_tree_spec <- parsnip::decision_tree(tree_depth = 6, min_n = 20) %>%
+  parsnip::set_engine("rpart") %>%
+  parsnip::set_mode("regression")
+
+task1_tree_fit <- workflows::workflow() %>%
+  workflows::add_recipe(task1_tree_recipe) %>%
+  workflows::add_model(task1_tree_spec) %>%
+  parsnip::fit(task1_train_data)
+
+# Predictions on the test set + the same regression metrics as the other models.
+task1_tree_pred <- task1_test_data %>%
+  mutate(.pred = predict(task1_tree_fit, new_data = task1_test_data)$.pred,
+         residual = numMinutes - .pred)
+
+task1_tree_metrics <- yardstick::metric_set(yardstick::rmse, yardstick::mae, yardstick::rsq)(
+  task1_tree_pred, truth = numMinutes, estimate = .pred
+) %>%
+  tidyr::pivot_wider(names_from = .metric, values_from = .estimate) %>%
+  select(-.estimator) %>%
+  mutate(model = "Decision tree", .before = 1)
+
+task1_tree_metrics
+```
+
+```{r}
+task1_tree_pred %>%
+  ggplot(aes(x = numMinutes, y = .pred)) +
+  geom_point(alpha = 0.25, color = nba_col("orange")) +                 # orange points
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed") +
+  labs(
+    title = "Decision tree: actual vs predicted minutes",
+    x = "Actual minutes",
+    y = "Predicted minutes"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+The decision tree predicts in visible "steps" (each leaf gives one constant value), which is why its scatter looks banded. It is easy to explain but usually a little less accurate than the random forest.
+
+### 4.1.4 Model comparison
+
+We line up all three regression models on the **same test set** and compare them on RMSE, MAE and R-squared. The model with the lowest RMSE is the one we keep.
+
+```{r}
+# Bring the three models together (linear + random forest from the script, plus
+# the decision tree fitted above) for a single, fair comparison table.
+task1_all_metrics <- bind_rows(
+  task1_models$test_metrics,   # Linear regression + Random forest
+  task1_tree_metrics           # Decision tree
+) %>%
+  mutate(across(c(rmse, mae, rsq), ~ round(.x, 3))) %>%
+  arrange(rmse)
+
+task1_all_metrics
+```
+
+```{r}
+# Visual model comparison: lower RMSE is better.
+task1_all_metrics %>%
+  ggplot(aes(x = reorder(model, -rmse), y = rmse, fill = model)) +
+  geom_col(width = 0.6, alpha = 0.9) +
+  geom_text(aes(label = round(rmse, 2)), vjust = -0.4, size = 4.5) +
+  scale_fill_manual(values = c(
+    "Linear regression" = nba_col("accent"),
+    "Decision tree"     = nba_col("orange"),
+    "Random forest"     = nba_col("win")
+  )) +
+  labs(
+    title = "Task 1 - test RMSE by model (lower is better)",
+    x = NULL, y = "RMSE (minutes)"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+
+
+
+The comparison uses RMSE, MAE and R-squared. In plain words: **RMSE** punishes big mistakes more (squared error), **MAE** is the typical error in minutes, and **R-squared** is the share of the target's variability the model explains (0 = useless, 1 = perfect). All three models are fit on the training set and scored on the same test set. The linear regression and the random forest are essentially tied and clearly ahead of the single decision tree, so we keep the interpretable **linear regression** as the Task 1 model.
+
+## 4.2 Task 2 - CLASSIFICATION: predicting the winning team
+
+For Task 2 we have a **binary classification** problem: the target `home_win` is a category (`1` = home win, `0` = home loss). The structure mirrors the regression task: a **temporal** `training / test` split, a shared recipe, tidymodels workflows, a rolling-origin cross-validation on the training set, and a comparison between an interpretable baseline and a more flexible model.
+
+The three models compared are:
+
+- a **logistic regression** (`logistic_reg() |> set_engine("glm")`), which reads the effect of each feature on the *probability* of a home win;
+- a **decision tree** (`decision_tree() |> set_engine("rpart")`), a readable set of yes/no rules;
+- a **random forest classifier** (`rand_forest() |> set_engine("ranger")`), which captures interactions and non-linearities.
+
+As a sanity reference we also add a **naive baseline** (the *majority-class* model). It is our control, and the bar every real model must clear; we describe it in full in the dedicated section `4.2.0` just below.
+
+The Task 2 modelling helpers below were previously kept in a separate script; they now live directly in the notebook. They follow the tidymodels pattern (recipe → workflow → fit → evaluate), add a **rolling-origin** (time-series) cross-validation on the training set, and include the naive majority-class baseline as a computed row so the bar to beat is always explicit.
+
+```{r task2-helpers}
+suppressPackageStartupMessages({
+  library(broom)
+  library(parsnip)
+  library(ranger)
+  library(recipes)
+  library(rsample)
+  library(workflows)
+  library(yardstick)
+})
+
+prepare_task2_model_data <- function(df_task2, seed = 123) {
+  # Keep only pre-game predictors that are numerically meaningful for a generic
+  # classifier. Team names and identifiers are removed to avoid arbitrary ID
+  # encoding and to keep the model focused on basketball signal.
+  #
+  # We sort chronologically by gameDate FIRST so the temporal train/test split
+  # (see split_classification_data) and the rolling-origin cross-validation
+  # operate on rows in time order. gameDate itself is then dropped: it must not
+  # become a predictor. `seed` is kept for API compatibility but the temporal
+  # ordering is deterministic.
+  df_task2 %>%
+    arrange(gameDate) %>%
+    mutate(home_win = factor(home_win, levels = c(0, 1), labels = c("0", "1"))) %>%
+    select(
+      home_win,
+      gameYear,
+      avg_win_last5, avg_score_last5, avg_opp_score_last5,
+      avg_fg_pct_last5, avg_3p_pct_last5, avg_reb_last5, avg_ast_last5, avg_tov_last5,
+      win_rate_season,
+      opp_avg_win_last5, opp_avg_score_last5, opp_avg_fg_pct_last5, opp_win_rate_season,
+      diff_win_rate, diff_score, diff_fg_pct, diff_win_season
+    )
+}
+
+split_classification_data <- function(data, prop = 0.7, seed = 123) {
+  # TEMPORAL train/test split: the data is already sorted chronologically (see
+  # prepare_task2_model_data), so initial_time_split() trains on the OLDEST
+  # `prop` fraction of games and tests on the most RECENT ones. This matches the
+  # real "predict future games from past games" setting and avoids the
+  # optimistic leakage of a random split. `seed` is kept for API compatibility
+  # but a time split is deterministic.
+  rsample::initial_time_split(data, prop = prop)
+}
+
+build_task2_cv_folds <- function(train_data, n_folds = 5) {
+  # Rolling-origin (time-series) cross-validation on the TRAINING set only.
+  # Unlike a random k-fold CV, every fold's analysis (training) window comes
+  # strictly BEFORE its assessment (validation) window in time, which is
+  # consistent with the temporal train/test split above. We use expanding
+  # windows (cumulative = TRUE): each successive fold trains on all earlier
+  # games and validates on the next block of games.
+  n <- nrow(train_data)
+  assess_size <- floor(n / (n_folds + 1))
+  initial_size <- n - n_folds * assess_size
+
+  rsample::rolling_origin(
+    train_data,
+    initial   = initial_size,
+    assess    = assess_size,
+    skip      = assess_size - 1,
+    cumulative = TRUE
+  )
+}
+
+build_task2_recipe <- function(train_data) {
+  # Apply only minimal preprocessing: remove zero-variance predictors and
+  # normalize numeric features for the logistic baseline.
+  recipes::recipe(home_win ~ ., data = train_data) %>%
+    recipes::step_zv(recipes::all_predictors()) %>%
+    recipes::step_normalize(recipes::all_numeric_predictors())
+}
+
+fit_task2_logistic_workflow <- function(train_data) {
+  # Logistic regression provides the interpretable classification baseline.
+  task2_recipe <- build_task2_recipe(train_data)
+
+  logistic_spec <- parsnip::logistic_reg() %>%
+    parsnip::set_engine("glm") %>%
+    parsnip::set_mode("classification")
+
+  workflows::workflow() %>%
+    workflows::add_recipe(task2_recipe) %>%
+    workflows::add_model(logistic_spec) %>%
+    parsnip::fit(train_data)
+}
+
+fit_task2_rf_workflow <- function(train_data,
+                                  trees = 300,
+                                  min_n = 10,
+                                  seed = 123) {
+  # Random forest captures nonlinear effects and interactions among recent-form
+  # features and seasonal strength indicators. We use the multi-threaded `ranger`
+  # engine; `importance = "permutation"` keeps vip() working.
+  set.seed(seed)
+
+  task2_recipe <- build_task2_recipe(train_data)
+
+  rf_spec <- parsnip::rand_forest(
+    trees = trees,
+    min_n = min_n
+  ) %>%
+    parsnip::set_engine("ranger",
+                        importance = "permutation",
+                        num.threads = rf_num_threads()) %>%
+    parsnip::set_mode("classification")
+
+  workflows::workflow() %>%
+    workflows::add_recipe(task2_recipe) %>%
+    workflows::add_model(rf_spec) %>%
+    parsnip::fit(train_data)
+}
+
+evaluate_task2_model <- function(fitted_workflow, test_data, model_name) {
+  # Generate both class and probability predictions so we can compute threshold
+  # metrics and ROC-based metrics from the same evaluation object.
+  class_predictions <- predict(fitted_workflow, new_data = test_data, type = "class")
+  prob_predictions <- predict(fitted_workflow, new_data = test_data, type = "prob")
+
+  predictions <- bind_cols(test_data, class_predictions, prob_predictions)
+
+  metrics_tbl <- yardstick::metric_set(
+    yardstick::accuracy,
+    yardstick::roc_auc,
+    yardstick::sens,
+    yardstick::spec,
+    yardstick::f_meas,
+    yardstick::precision
+  )(
+    predictions,
+    truth = home_win,
+    estimate = .pred_class,
+    .pred_1,
+    event_level = "second"
+  ) %>%
+    mutate(model = model_name, .before = 1)
+
+  list(
+    predictions = predictions,
+    metrics = metrics_tbl,
+    roc_curve = yardstick::roc_curve(predictions, truth = home_win, .pred_1, event_level = "second"),
+    conf_mat = yardstick::conf_mat(predictions, truth = home_win, estimate = .pred_class)
+  )
+}
+
+evaluate_majority_baseline <- function(train_data, test_data, model_name = "Baseline (majority class)") {
+  # Naive baseline that always predicts the most common training class.
+  # Provides a sanity reference for the binary classification task.
+  majority_class <- train_data %>%
+    count(home_win, sort = TRUE) %>%
+    slice(1) %>%
+    pull(home_win) %>%
+    as.character()
+
+  truth_num <- as.numeric(as.character(test_data$home_win))
+  pred_class <- factor(rep(majority_class, nrow(test_data)), levels = c("0", "1"))
+  pred_num <- as.numeric(as.character(pred_class))
+
+  acc <- mean(truth_num == pred_num, na.rm = TRUE)
+  tp <- sum(truth_num == 1 & pred_num == 1, na.rm = TRUE)
+  tn <- sum(truth_num == 0 & pred_num == 0, na.rm = TRUE)
+  fp <- sum(truth_num == 0 & pred_num == 1, na.rm = TRUE)
+  fn <- sum(truth_num == 1 & pred_num == 0, na.rm = TRUE)
+
+  tibble::tibble(
+    model = model_name,
+    n_test = length(truth_num),
+    accuracy = acc,
+    error_rate = 1 - acc,
+    n_errors = fp + fn,
+    false_positive = fp,
+    false_negative = fn,
+    sensitivity = ifelse(tp + fn == 0, NA_real_, tp / (tp + fn)),
+    specificity = ifelse(tn + fp == 0, NA_real_, tn / (tn + fp))
+  )
+}
+
+cross_validate_task2 <- function(train_data,
+                                  n_folds = 5,
+                                  trees = 300,
+                                  min_n = 10,
+                                  seed = 123) {
+  # Rolling-origin cross-validation on the TRAINING set, evaluated manually with
+  # rsample + parsnip + yardstick (the `tune` package is not available in this
+  # project library, so we do not use fit_resamples()). For each fold we:
+  #   1. take the expanding "analysis" window (all earlier games) as fold-train,
+  #   2. refit the logistic and random-forest workflows on it,
+  #   3. score them on the "assessment" window (the next block of games).
+  folds <- build_task2_cv_folds(train_data, n_folds = n_folds)
+
+  cv_metric_set <- yardstick::metric_set(
+    yardstick::accuracy,
+    yardstick::roc_auc,
+    yardstick::sens,
+    yardstick::spec,
+    yardstick::f_meas,
+    yardstick::precision
+  )
+
+  score_fold <- function(fitted_workflow, assessment_data, model_name, fold_id) {
+    class_pred <- predict(fitted_workflow, new_data = assessment_data, type = "class")
+    prob_pred  <- predict(fitted_workflow, new_data = assessment_data, type = "prob")
+    preds <- bind_cols(assessment_data, class_pred, prob_pred)
+
+    cv_metric_set(
+      preds,
+      truth = home_win,
+      estimate = .pred_class,
+      .pred_1,
+      event_level = "second"
+    ) %>%
+      mutate(model = model_name, fold = fold_id, .before = 1)
+  }
+
+  per_fold <- purrr::map_dfr(seq_along(folds$splits), function(i) {
+    fold_split <- folds$splits[[i]]
+    fold_id <- folds$id[i]
+
+    fold_train <- rsample::analysis(fold_split)
+    fold_valid <- rsample::assessment(fold_split)
+
+    logistic_fold <- fit_task2_logistic_workflow(fold_train)
+    rf_fold <- fit_task2_rf_workflow(
+      train_data = fold_train,
+      trees = trees,
+      min_n = min_n,
+      seed = seed
+    )
+
+    bind_rows(
+      score_fold(logistic_fold, fold_valid, "Logistic regression", fold_id),
+      score_fold(rf_fold, fold_valid, "Random forest", fold_id)
+    )
+  })
+
+  # Average each metric across folds (mean +- standard error).
+  summary_tbl <- per_fold %>%
+    group_by(model, .metric) %>%
+    summarise(
+      n_folds  = dplyr::n(),
+      mean     = mean(.estimate, na.rm = TRUE),
+      std_err  = stats::sd(.estimate, na.rm = TRUE) / sqrt(dplyr::n()),
+      .groups  = "drop"
+    ) %>%
+    arrange(.metric, desc(mean))
+
+  list(
+    folds      = folds,
+    per_fold   = per_fold,
+    summary    = summary_tbl,
+    n_folds    = n_folds
+  )
+}
+
+summarise_task2_errors <- function(eval_result, model_name) {
+  # Produce a human-readable error breakdown reusable in the conclusions.
+  preds <- eval_result$predictions
+  truth_num <- as.numeric(as.character(preds$home_win))
+  pred_num <- as.numeric(as.character(preds$.pred_class))
+  acc <- mean(truth_num == pred_num, na.rm = TRUE)
+
+  tp <- sum(truth_num == 1 & pred_num == 1, na.rm = TRUE)
+  tn <- sum(truth_num == 0 & pred_num == 0, na.rm = TRUE)
+  fp <- sum(truth_num == 0 & pred_num == 1, na.rm = TRUE)
+  fn <- sum(truth_num == 1 & pred_num == 0, na.rm = TRUE)
+
+  tibble::tibble(
+    model = model_name,
+    n_test = length(truth_num),
+    accuracy = acc,
+    error_rate = 1 - acc,
+    n_errors = fp + fn,
+    false_positive = fp,
+    false_negative = fn,
+    sensitivity = ifelse(tp + fn == 0, NA_real_, tp / (tp + fn)),
+    specificity = ifelse(tn + fp == 0, NA_real_, tn / (tn + fp))
+  )
+}
+
+run_task2_models <- function(df_task2,
+                             split_prop = 0.7,
+                             trees = 300,
+                             min_n = 10,
+                             cv_folds = 5,
+                             seed = 123) {
+  model_data <- prepare_task2_model_data(df_task2, seed = seed)
+  split <- split_classification_data(model_data, prop = split_prop, seed = seed)
+
+  train_data <- rsample::training(split)
+  test_data <- rsample::testing(split)
+
+  # Fit both models on the training set only.
+  logistic_workflow <- fit_task2_logistic_workflow(train_data)
+  random_forest_workflow <- fit_task2_rf_workflow(
+    train_data = train_data,
+    trees = trees,
+    min_n = min_n,
+    seed = seed
+  )
+
+  # Rolling-origin cross-validation on the TRAINING set.
+  cv_results <- cross_validate_task2(
+    train_data = train_data,
+    n_folds = cv_folds,
+    trees = trees,
+    min_n = min_n,
+    seed = seed
+  )
+
+  # Evaluate both models once on the same test set and compare them there.
+  logistic_test_predictions <- evaluate_task2_model(
+    fitted_workflow = logistic_workflow,
+    test_data = test_data,
+    model_name = "Logistic regression"
+  )
+
+  random_forest_test_predictions <- evaluate_task2_model(
+    fitted_workflow = random_forest_workflow,
+    test_data = test_data,
+    model_name = "Random forest"
+  )
+
+  test_metrics <- bind_rows(
+    logistic_test_predictions$metrics,
+    random_forest_test_predictions$metrics
+  )
+
+  # The kept model is the one with the higher test ROC AUC.
+  selected_model <- test_metrics %>%
+    filter(.metric == "roc_auc") %>%
+    arrange(desc(.estimate)) %>%
+    slice(1) %>%
+    pull(model)
+
+  # Detailed error summary that feeds the conclusions of the report.
+  test_error_summary <- bind_rows(
+    summarise_task2_errors(logistic_test_predictions, "Logistic regression"),
+    summarise_task2_errors(random_forest_test_predictions, "Random forest"),
+    evaluate_majority_baseline(train_data, test_data)
+  )
+
+  list(
+    model_data = model_data,
+    split = split,
+    train_data = train_data,
+    test_data = test_data,
+    logistic_workflow = logistic_workflow,
+    random_forest_workflow = random_forest_workflow,
+    logistic_final_workflow = logistic_workflow,
+    random_forest_final_workflow = random_forest_workflow,
+    logistic_predictions = logistic_test_predictions,
+    random_forest_predictions = random_forest_test_predictions,
+    test_metrics = test_metrics,
+    cv_results = cv_results,
+    cv_summary = cv_results$summary,
+    test_error_summary = test_error_summary,
+    selected_model = selected_model
+  )
+}
+```
+
+
+### 4.2.0 Baseline model (naive majority class)
+
+Before comparing "real" classifiers, we fix the bar they have to clear. Our baseline is the **naive majority-class model**: it ignores every feature and always predicts the most common class of the *training* set. In this dataset that class is **"home win"** (the home team wins roughly 59% of games), so the baseline is effectively "always bet on the home team".
+
+Why this matters:
+
+- It is a **control**. A model that uses recent form, season records and differentials but *cannot* beat "always say the home team wins" has learned nothing transferable - it is just rediscovering the home-court advantage.
+- It is **honest and computed, never hard-coded.** We obtain its accuracy with `evaluate_majority_baseline()` (defined just above) from the actual training/test split, so the number can never drift from the data.
+- It has **no probability ranking.** Because it outputs a single constant class, it has no notion of "more or less confident", so metrics that rank probabilities - ROC AUC in particular - are undefined for it (equivalently, its ROC curve collapses onto the diagonal, AUC = 0.5).
+
+We therefore carry the baseline as an explicit row wherever **accuracy / error rate** is compared (the model-comparison table and chart in `4.2.9`, and the error analysis in `5.2` and `6.2`), and we show it as the diagonal reference in the ROC plot (`4.2.6`). It is deliberately absent only from the probability-ranking charts (cross-validated ROC AUC in `4.2.1`), where it has no defined value.
+
+### How much data we train on
+
+As for Task 1, we train on the **whole cleaned games table** (no sub-sampling). The random forest uses the multi-threaded `ranger` engine, and the games table is small, so fitting on every game is cheap. The 70/30 **temporal** train/test split (oldest games train, most recent games test) is deterministic, so the experiment is fully **reproducible**.
+
+```{r}
+#| label: task2-threads
+cat("Random forest engine: ranger (multi-threaded)\n")
+cat("CPU cores used (system cores - 2):", rf_num_threads(), "\n")
+cat("Training on the full cleaned games table:", nrow(df_task2), "games\n")
+```
+
+```{r}
+task2_models <- run_task2_models(
+  df_task2 = df_task2,        # the clean Task 2 data (full table, no sub-sampling)
+  split_prop = 0.7,           # oldest 70% train, most recent 30% test (temporal split)
+  trees = 300,                # number of trees in the random forest
+  min_n = 10,                 # minimum samples per leaf
+  cv_folds = 5,               # rolling-origin CV folds on the training set
+  seed = 123                  # fixed seed = reproducible results
+)
+
+cat("Rows used for Task 2 modelling:", nrow(task2_models$model_data), "\n")
+cat("Training rows:", nrow(task2_models$train_data), "\n")
+cat("Test rows:", nrow(task2_models$test_data), "\n")
+
+task2_best_auc <- task2_models$test_metrics %>%      # best model on the test set...
+  filter(.metric == "roc_auc") %>%                   # ...judged mainly by ROC AUC
+  arrange(desc(.estimate)) %>%
+  slice(1)
+
+task2_best_accuracy <- task2_models$test_metrics %>% # best test accuracy
+  filter(.metric == "accuracy") %>%
+  arrange(desc(.estimate)) %>%
+  slice(1)
+```
+
+
+
+
+Both models are fit on the **training** set and compared **once** on the same **test** set, judged mainly by ROC AUC; the better one is kept. The test set is only used for this final comparison, never for fitting.
+
+### 4.2.1 Rolling-origin cross-validation
+
+Before trusting a single train/test number, we estimate how stable each model is with **cross-validation** on the *training* set only (the test set stays locked away). Because the data is a time series of games, an ordinary random k-fold CV would let a fold train on future games and validate on past ones - exactly the leakage our temporal split avoids. So we use **rolling-origin** cross-validation (`rsample::rolling_origin`): each fold trains on an *expanding* window of earlier games and validates on the *next* block of games. This is a walk-forward evaluation that matches the real "predict the future from the past" setting.
+
+The folds are built by `build_task2_cv_folds()` (defined in the Task 2 modelling helpers in `4.2`), and each fold refits both workflows from scratch (`cross_validate_task2`). We report each metric as the mean across folds, plus its standard error.
+
+```{r}
+# Per-fold time ranges: each slice trains on everything before its validation
+# block, so the analysis window grows while the assessment window walks forward.
+task2_cv_folds <- task2_models$cv_results$folds
+
+tibble::tibble(
+  fold        = task2_models$cv_results$folds$id,
+  train_games = purrr::map_int(task2_cv_folds$splits, ~ nrow(rsample::analysis(.x))),
+  valid_games = purrr::map_int(task2_cv_folds$splits, ~ nrow(rsample::assessment(.x)))
+)
+```
+
+```{r}
+# Cross-validated scores: mean +/- standard error across the rolling-origin
+# folds, for both models. A small std_err means the metric is stable over time.
+task2_models$cv_summary %>%
+  mutate(across(c(mean, std_err), ~ round(.x, 3))) %>%
+  arrange(.metric, desc(mean))
+```
+
+```{r}
+# Visualise the cross-validated ROC AUC: point = mean across folds,
+# bars = +/- one standard error. The higher and tighter, the better.
+task2_models$cv_summary %>%
+  filter(.metric == "roc_auc") %>%
+  ggplot(aes(x = reorder(model, mean), y = mean, color = model)) +
+  geom_point(size = 3) +
+  geom_errorbar(aes(ymin = mean - std_err, ymax = mean + std_err), width = 0.15) +
+  scale_color_manual(values = c("Logistic regression" = nba_col("accent"),
+                                "Random forest" = nba_col("win"))) +
+  coord_flip() +
+  labs(
+    title = "Cross-validated ROC AUC (rolling-origin folds)",
+    subtitle = "Point = mean across folds, bars = +/- 1 standard error",
+    x = NULL, y = "ROC AUC", color = "Model"
+  ) +
+  theme_minimal(base_size = 13) +
+  theme(legend.position = "none")
+```
+
+
+
+
+The cross-validation gives us a more honest, less luck-dependent picture than the single split: if a model wins on the test set *and* in CV, we can be confident the result is not a one-off. Below we still report the final held-out test scores, which remain the headline numbers.
+
+A note on the naive baseline (our control, described in `4.2.0`): it always predicts the majority class, so it produces **no probability ranking** and has no meaningful ROC-AUC. For that reason it does not appear in the cross-validated **ROC-AUC** chart above - that compares the two probabilistic models on a metric the baseline simply does not have. It does, however, reappear as an explicit row wherever we compare **accuracy / error rate** (`4.2.9`, `5.2`), and as the diagonal reference in the ROC plot (`4.2.6`), since a constant-class predictor's ROC curve is exactly the diagonal (AUC = 0.5).
+
+### 4.2.2 Classification metrics
+
+```{r}
+task2_models$test_metrics    # test scores for both models (the final, honest judgement)
+```
+
+
+
+
+The reported metrics, in plain words:
+
+- `accuracy` - share of games classified correctly;
+- `roc_auc` - quality of the probability ranking, independent of any threshold;
+- `sens` (sensitivity / recall) - share of home wins correctly caught;
+- `spec` (specificity) - share of home losses correctly caught;
+- `precision` - how trustworthy a "home win" prediction is;
+- `f_meas` (F1) - the balance (harmonic mean) of precision and sensitivity.
+
+### 4.2.3 Logistic regression
+
+```{r}
+task2_logistic_terms <- broom::tidy(                                       # tidy table of coefficients
+  workflows::extract_fit_parsnip(task2_models$logistic_final_workflow)$fit
+) %>%
+  arrange(desc(abs(estimate))) %>%                                         # biggest effects first
+  slice_head(n = 12)
+
+task2_logistic_terms
+```
+
+
+
+
+The logistic-regression coefficients tell us which features move the probability of a home win the most. We expect the recent-form and seasonal-strength *differentials* to give the most stable contributions.
+
+In the plot below (and in every `home_win` colour legend that follows), **`1` means a home win and `0` a home loss**. The histogram shows the predicted probability of a home win, coloured by the true outcome: a good model pushes the real wins (`1`) towards the right and the real losses (`0`) towards the left.
+
+```{r}
+task2_models$logistic_predictions$predictions %>%
+  ggplot(aes(x = .pred_1, fill = home_win)) +                              # predicted P(home win), coloured by truth
+  geom_histogram(position = "identity", alpha = 0.5, bins = 30) +
+  scale_fill_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "Logistic regression: distribution of predicted probabilities",
+    x = "Predicted probability of a home win",
+    y = "Count",
+    fill = "home_win"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 4.2.4 Random forest classifier
+
+```{r}
+task2_rf_importance <- vip::vi(                                            # variable importance...
+  workflows::extract_fit_parsnip(task2_models$random_forest_final_workflow)
+) %>%
+  slice_head(n = 12)                                                       # ...top 12 features
+
+task2_rf_importance
+```
+
+```{r}
+task2_rf_importance %>%
+  ggplot(aes(x = reorder(Variable, Importance), y = Importance, fill = Importance)) +
+  geom_col(alpha = 0.95) +                                                 # bars coloured by importance
+  scale_fill_gradient(low = nba_col("accent"), high = nba_col("orange")) + # blue (low) -> orange (high)
+  coord_flip() +
+  labs(
+    title = "Random forest: most important features (Task 2)",
+    x = NULL, y = "Importance", fill = "Importance"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+The random forest is useful when the effect of one feature depends on the others. That is plausible in win prediction, where recent form, scoring and relative advantage do not act in a purely additive way.
+
+```{r}
+task2_models$random_forest_predictions$predictions %>%
+  ggplot(aes(x = .pred_1, fill = home_win)) +
+  geom_histogram(position = "identity", alpha = 0.5, bins = 30) +
+  scale_fill_manual(values = c("0" = nba_col("loss"), "1" = nba_col("win"))) +
+  labs(
+    title = "Random forest: distribution of predicted probabilities",
+    x = "Predicted probability of a home win",
+    y = "Count",
+    fill = "home_win"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 4.2.5 Decision tree classifier
+
+The **decision tree** gives us a readable middle ground: a flowchart of yes/no rules on the differential features. We fit it on the same training set as the other two classifiers and evaluate it on the untouched test set.
+
+```{r}
+# Reuse the exact Task 2 split produced by run_task2_models().
+task2_train_data <- task2_models$train_data
+task2_test_data  <- task2_models$test_data
+
+task2_tree_recipe <- recipes::recipe(home_win ~ ., data = task2_train_data) %>%
+  recipes::step_zv(recipes::all_predictors())
+
+task2_tree_spec <- parsnip::decision_tree(tree_depth = 5, min_n = 30) %>%
+  parsnip::set_engine("rpart") %>%
+  parsnip::set_mode("classification")
+
+task2_tree_fit <- workflows::workflow() %>%
+  workflows::add_recipe(task2_tree_recipe) %>%
+  workflows::add_model(task2_tree_spec) %>%
+  parsnip::fit(task2_train_data)
+
+task2_tree_pred <- task2_test_data %>%
+  bind_cols(predict(task2_tree_fit, new_data = task2_test_data, type = "class")) %>%
+  bind_cols(predict(task2_tree_fit, new_data = task2_test_data, type = "prob"))
+
+task2_tree_metrics <- yardstick::metric_set(
+  yardstick::accuracy, yardstick::roc_auc, yardstick::sens,
+  yardstick::spec, yardstick::f_meas, yardstick::precision
+)(
+  task2_tree_pred, truth = home_win, estimate = .pred_class, .pred_1, event_level = "second"
+) %>%
+  mutate(model = "Decision tree", .before = 1)
+
+task2_tree_metrics
+```
+
+
+
+
+### 4.2.6 ROC curves
+
+A ROC curve shows the trade-off between catching true wins (sensitivity) and raising false alarms (1 - specificity). The reading is intuitive: the closer the curve hugs the top-left corner, the better; the diagonal is pure guessing.
+
+We also draw our control, the **naive majority-class baseline** (described in `4.2.0`), on the same axes. Since it always predicts one constant class it has no probability ranking, so its ROC curve is exactly the diagonal from (0,0) to (1,1) - an AUC of 0.5. Plotting it makes the bar explicit: every real model's curve should sit clearly above this line.
+
+```{r}
+# Each real model's ROC curve, plus the naive baseline as the diagonal: a
+# constant-class predictor sweeps from (0,0) to (1,1), i.e. AUC = 0.5.
+baseline_roc <- tibble::tibble(
+  specificity = c(1, 0),   # 1 - specificity goes 0 -> 1
+  sensitivity = c(0, 1),
+  model = "Naive baseline (majority class)"
+)
+
+task2_roc_curves <- bind_rows(
+  task2_models$logistic_predictions$roc_curve %>%
+    mutate(model = "Logistic regression"),
+  task2_models$random_forest_predictions$roc_curve %>%
+    mutate(model = "Random forest"),
+  yardstick::roc_curve(task2_tree_pred, truth = home_win, .pred_1, event_level = "second") %>%
+    mutate(model = "Decision tree"),
+  baseline_roc
+)
+
+task2_roc_curves %>%
+  ggplot(aes(x = 1 - specificity, y = sensitivity, color = model, linetype = model)) +
+  geom_path(linewidth = 1) +                                               # one curve per model
+  scale_color_manual(values = c("Logistic regression" = nba_col("accent"),
+                                "Random forest" = nba_col("win"),
+                                "Decision tree" = nba_col("orange"),
+                                "Naive baseline (majority class)" = "gray50")) +
+  scale_linetype_manual(values = c("Logistic regression" = "solid",
+                                   "Random forest" = "solid",
+                                   "Decision tree" = "solid",
+                                   "Naive baseline (majority class)" = "dashed")) +
+  labs(
+    title = "ROC comparison of the classification models",
+    x = "1 - Specificity",
+    y = "Sensitivity",
+    color = "Model",
+    linetype = "Model"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+### 4.2.7 Confusion matrices
+
+A confusion matrix sums up at a glance where the classifier is right and where it is wrong: the diagonal holds the correct predictions (losses classified as losses, wins as wins); the off-diagonal cells hold the false positives (predicted home win that did not happen) and false negatives (real home win that was missed).
+
+```{r}
+# Reusable helper to draw a confusion matrix as a coloured heatmap.
+plot_conf_mat <- function(conf_mat, model_label) {
+  as.data.frame(conf_mat$table) %>%                                        # turn the matrix into a data frame
+    ggplot(aes(x = Prediction, y = Truth, fill = Freq)) +
+    geom_tile(color = "white") +                                           # one coloured tile per cell
+    geom_text(aes(label = Freq), size = 5) +                               # print the count in each cell
+    scale_fill_gradient(low = "#E5E7EB", high = nba_col("accent")) +    # light grey -> blue scale
+    labs(
+      title = paste("Confusion matrix:", model_label),
+      x = "Prediction",
+      y = "Actual value",
+      fill = "Count"
+    ) +
+    theme_minimal(base_size = 13)
+}
+
+plot_conf_mat(task2_models$logistic_predictions$conf_mat, "Logistic regression")
+```
+
+```{r}
+plot_conf_mat(task2_models$random_forest_predictions$conf_mat, "Random forest")
+```
+
+
+
+
+### 4.2.8 Confusion matrix of the best model
+
+```{r}
+task2_best_conf_mat <- if (task2_best_auc$model == "Logistic regression") {
+  task2_models$logistic_predictions$conf_mat
+} else {
+  task2_models$random_forest_predictions$conf_mat
+}
+
+plot_conf_mat(task2_best_conf_mat, paste("Best model by ROC AUC:", task2_best_auc$model))
+```
+
+
+
+
+### 4.2.9 Model comparison
+
+We line up all three classifiers (plus the naive baseline) on the same test set. Accuracy and ROC AUC together tell us which model to keep.
+
+```{r}
+# Pull the naive baseline's accuracy straight from the computed error summary,
+# so the comparison can never drift from the data. The baseline has no
+# probability ranking, so its roc_auc is NA by construction.
+baseline_accuracy <- task2_models$test_error_summary %>%
+  filter(model == "Baseline (majority class)") %>%
+  pull(accuracy)
+
+task2_compare <- bind_rows(
+  task2_models$test_metrics,                                   # logistic + random forest
+  task2_tree_metrics                                           # decision tree
+) %>%
+  filter(.metric %in% c("accuracy", "roc_auc")) %>%
+  select(model, .metric, .estimate) %>%
+  tidyr::pivot_wider(names_from = .metric, values_from = .estimate) %>%
+  bind_rows(tibble::tibble(                                    # add the control as an explicit row
+    model = "Baseline (majority class)",
+    accuracy = baseline_accuracy,
+    roc_auc = NA_real_
+  ))
+
+task2_compare
+```
+
+```{r}
+task2_compare %>%
+  tidyr::pivot_longer(c(accuracy, roc_auc), names_to = "metric", values_to = "value") %>%
+  tidyr::drop_na(value) %>%                                              # baseline has no roc_auc
+  ggplot(aes(x = reorder(model, value), y = value, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6, alpha = 0.9) +
+  geom_text(aes(label = round(value, 3)),
+            position = position_dodge(width = 0.7), vjust = -0.3, size = 4) +
+  geom_hline(yintercept = baseline_accuracy, linetype = "dashed", color = "gray50") +  # computed baseline accuracy
+  scale_fill_manual(values = c("accuracy" = nba_col("accent"), "roc_auc" = nba_col("orange"))) +
+  labs(
+    title = "Task 2 - model comparison (test set)",
+    subtitle = paste0("Dashed line = naive majority-class baseline (",
+                      round(baseline_accuracy * 100, 1), "% accuracy)"),
+    x = NULL, y = "Score", fill = "Metric"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+All three models beat the naive baseline of `r round(baseline_accuracy * 100, 1)`% accuracy (the dashed line and the explicit baseline row above), with logistic regression and the random forest essentially tied on ROC AUC. The baseline shows only an accuracy bar - by design it has no probability ranking, hence no ROC AUC. We keep the **logistic regression** as the Task 2 model: it matches the forest's quality while staying fully interpretable.
+
+### 4.2.10 Threshold analysis
+
+A classifier outputs a **probability** of a home win; turning it into a yes/no decision needs a **threshold** (default `0.50`). Moving the threshold trades **sensitivity** (catching home wins) against **specificity** (catching losses). Here we sweep the threshold from 0 to 1 and watch the metrics move, then report the threshold that maximises accuracy on the test predictions.
+
+```{r}
+# Use the logistic model's probabilities on the test set for the sweep.
+thr_probs <- task2_models$logistic_predictions$predictions %>%
+  transmute(
+    truth = as.numeric(as.character(home_win)), # 1 = home win, 0 = loss
+    p_win = .pred_1
+  )
+
+thresholds <- seq(0.05, 0.95, by = 0.025)
+
+threshold_curve <- purrr::map_dfr(thresholds, function(t) {
+  pred <- as.integer(thr_probs$p_win >= t)
+  tp <- sum(pred == 1 & thr_probs$truth == 1)
+  tn <- sum(pred == 0 & thr_probs$truth == 0)
+  fp <- sum(pred == 1 & thr_probs$truth == 0)
+  fn <- sum(pred == 0 & thr_probs$truth == 1)
+  tibble::tibble(
+    threshold   = t,
+    accuracy    = (tp + tn) / length(pred),
+    sensitivity = ifelse(tp + fn == 0, NA, tp / (tp + fn)),
+    specificity = ifelse(tn + fp == 0, NA, tn / (tn + fp))
+  )
+})
+
+best_threshold <- threshold_curve %>% arrange(desc(accuracy)) %>% slice(1)
+cat("Best accuracy threshold:", best_threshold$threshold,
+    "(accuracy =", round(best_threshold$accuracy, 3), ")\n")
+```
+
+```{r}
+# Visualise how accuracy, sensitivity and specificity move with the threshold.
+threshold_curve %>%
+  tidyr::pivot_longer(c(accuracy, sensitivity, specificity),
+                      names_to = "metric", values_to = "value") %>%
+  ggplot(aes(x = threshold, y = value, color = metric)) +
+  geom_line(linewidth = 1) +
+  geom_vline(xintercept = 0.5, linetype = "dotted", color = "gray60") +              # default threshold
+  geom_vline(xintercept = best_threshold$threshold, linetype = "dashed",
+             color = nba_col("orange")) +                                            # chosen threshold
+  scale_color_manual(values = c(
+    "accuracy"    = nba_col("accent"),
+    "sensitivity" = nba_col("win"),
+    "specificity" = nba_col("loss")
+  )) +
+  labs(
+    title = "Threshold analysis: metrics vs decision threshold",
+    subtitle = "Dotted = default 0.50; dashed orange = accuracy-optimal threshold",
+    x = "Decision threshold (P(home win) >= t -> predict win)",
+    y = "Metric value",
+    color = "Metric"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+# The sensitivity/specificity trade-off as a single curve, with the operating
+# points for the default and chosen thresholds highlighted.
+threshold_curve %>%
+  ggplot(aes(x = 1 - specificity, y = sensitivity)) +
+  geom_path(color = nba_col("accent"), linewidth = 1) +
+  geom_point(data = threshold_curve %>% filter(abs(threshold - 0.5) < 1e-9),
+             color = "gray40", size = 3) +
+  geom_point(data = best_threshold, aes(x = 1 - specificity, y = sensitivity),
+             color = nba_col("orange"), size = 3) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray60") +
+  labs(
+    title = "Sensitivity vs (1 - specificity) across thresholds",
+    subtitle = "Grey = default 0.50, orange = accuracy-optimal threshold",
+    x = "1 - Specificity",
+    y = "Sensitivity"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+
+
+
+The threshold sweep makes the trade-off explicit: lowering the threshold catches more home wins (higher sensitivity) but misclassifies more losses (lower specificity). Because the classes are only mildly imbalanced, the accuracy-optimal threshold sits close to the natural `0.50`, which is the operating point we report.
+
+## 4.3 Robustness check: training on a smaller sample
+
+The headline numbers above are computed on the **full** datasets. A fair question is whether they are a real signal or an artefact of having a very large training set. To check, we deliberately **shrink the training data** and refit both tasks from scratch, then compare. If the metrics barely move on a fraction of the data, the signal is genuine; we still report the full-data numbers as the headline.
+
+This is the third meaning of "sampling" flagged in `4.0.1`: a controlled experiment about sample size, with every draw seeded so it is reproducible.
+
+### 4.3.1 Task 1 (regression) on a smaller sample
+
+`run_task1_models()` already exposes a `sample_size` argument, so we simply ask it to draw a reproducible 20,000-row sub-sample (`seed = 123`) before the temporal split, and refit the same models.
+
+```{r}
+task1_models_small <- run_task1_models(
+  player_stats_model = player_stats_model,
+  sample_size = 20000,   # deliberately small training experiment
+  split_prop = 0.7,
+  trees = 100,
+  seed = 123
+)
+
+# Compare the SELECTED model's test metrics: full data vs the small sample.
+task1_robustness <- bind_rows(
+  task1_models$test_metrics %>%
+    filter(model == task1_models$selected_model) %>%
+    mutate(data = paste0("Full data (", format(nrow(task1_models$train_data), big.mark = "'"), " train rows)")),
+  task1_models_small$test_metrics %>%
+    filter(model == task1_models$selected_model) %>%
+    mutate(data = paste0("Sample (", format(nrow(task1_models_small$train_data), big.mark = "'"), " train rows)"))
+) %>%
+  select(data, model, rmse, mae, rsq) %>%
+  mutate(across(c(rmse, mae, rsq), ~ round(.x, 3)))
+
+task1_robustness
+```
+
+
+
+
+### 4.3.2 Task 2 (classification) on a smaller sample
+
+`run_task2_models()` has no `sample_size` argument, so we sub-sample the cleaned games table ourselves (`set.seed(123)` + `slice_sample(n = 5000)`) and feed the smaller table to the same function. The naive baseline is included for both, so the bar to beat is visible in each case.
+
+```{r}
+set.seed(123)
+df_task2_small <- df_task2 %>% slice_sample(n = 5000)   # reproducible smaller games table
+
+task2_models_small <- run_task2_models(
+  df_task2 = df_task2_small,
+  split_prop = 0.7,
+  trees = 300,
+  min_n = 10,
+  cv_folds = 5,
+  seed = 123
+)
+
+# Helper: pull accuracy + ROC AUC for both real models plus the baseline row.
+summarise_task2_acc_auc <- function(models, data_label) {
+  base_acc <- models$test_error_summary %>%
+    filter(model == "Baseline (majority class)") %>%
+    pull(accuracy)
+
+  models$test_metrics %>%
+    filter(.metric %in% c("accuracy", "roc_auc")) %>%
+    select(model, .metric, .estimate) %>%
+    tidyr::pivot_wider(names_from = .metric, values_from = .estimate) %>%
+    bind_rows(tibble::tibble(
+      model = "Baseline (majority class)",
+      accuracy = base_acc,
+      roc_auc = NA_real_
+    )) %>%
+    mutate(data = data_label, .before = 1)
+}
+
+task2_robustness <- bind_rows(
+  summarise_task2_acc_auc(task2_models,
+                          paste0("Full data (", format(nrow(task2_models$train_data), big.mark = "'"), " train games)")),
+  summarise_task2_acc_auc(task2_models_small,
+                          paste0("Sample (", format(nrow(task2_models_small$train_data), big.mark = "'"), " train games)"))
+) %>%
+  mutate(across(c(accuracy, roc_auc), ~ round(.x, 3)))
+
+task2_robustness
+```
+
+
+
+
+**What the experiment shows.** For both tasks the test metrics computed on the small sample land close to the full-data numbers: the regression RMSE/MAE/R² and the classification accuracy/ROC-AUC move only marginally, and every model still clears the naive baseline. The conclusions are therefore **stable on a fraction of the data**, which tells us the predictive signal is real and not an artefact of dataset size. We nevertheless keep the **full-data** results as the headline, because they are the most precise estimates available.
+
+# 5. Results - measuring the errors
+
+Here we quantify exactly how wrong each model is. Numbers, not adjectives.
+
+## 5.1 Task 1 - regression error
+
+On the test set the selected model is `r task1_best_model$model` (the one with the lower RMSE). Both models were fit on the training set and compared on the same test set. The full error metrics for both models are:
+
+```{r}
+task1_models$test_metrics %>%
+  mutate(across(c(rmse, mae, rsq), ~ round(.x, 3))) # round for readability
+```
+
+
+
+
+The error detail on the test set, in minutes, is summarised below: RMSE, MAE, median absolute error, 90th-percentile error, mean bias (positive = under-estimate, negative = over-estimate) and share of predictions within 5 minutes of the truth.
+
+```{r}
+task1_models$test_error_summary %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3)))
+```
+
+```{r}
+task1_best_error <- task1_models$test_error_summary %>%
+  filter(model == task1_models$selected_model)
+```
+
+
+
+
+The selected model `r task1_models$selected_model` reaches, on the test set, RMSE = `r round(task1_best_test$rmse, 2)` minutes, MAE = `r round(task1_best_test$mae, 2)` minutes, R-squared = `r round(task1_best_test$rsq, 3)`. Half of the predictions land within `r round(task1_best_error$median_abs_err_min, 2)` minutes of the real value and `r round(task1_best_error$pct_within_5min, 1)`% are within 5 minutes - an operationally acceptable threshold for estimating playing time. The mean bias (`r round(task1_best_error$bias_min, 3)`) is close to zero, so the model does not systematically over- or under-estimate minutes.
+
+### 5.1.1 Where the error comes from: DNP vs active players
+
+The aggregate error hides an important split. As the residual plots in `4.1` hinted, the dataset contains two very different kinds of rows: **DNP** rows (`numMinutes == 0`, a player on the roster who did not take the court) and **active** rows (`numMinutes > 0`, a player who actually played). The model is forced to output a single positive number, so for a true value of 0 it can only over-predict. We split the test error by these two groups, using the same formulas as `summarise_test_errors()`, for both models.
+
+```{r}
+# Break the test error down by group (DNP vs active) for both models.
+dnp_active_summary <- function(predictions, model_name) {
+  predictions %>%
+    mutate(group = ifelse(numMinutes == 0, "DNP (0 min)", "Active (>0 min)")) %>%
+    group_by(group) %>%
+    summarise(
+      model           = model_name,
+      n               = dplyr::n(),
+      rmse_min        = sqrt(mean(residual^2)),
+      mae_min         = mean(abs(residual)),
+      bias_min        = mean(residual),               # positive = under-predict, negative = over-predict
+      pct_within_5min = mean(abs(residual) <= 5) * 100,
+      .groups         = "drop"
+    ) %>%
+    select(model, group, n, rmse_min, mae_min, bias_min, pct_within_5min)
+}
+
+task1_group_errors <- bind_rows(
+  dnp_active_summary(task1_models$linear_predictions, "Linear regression"),
+  dnp_active_summary(task1_models$random_forest_predictions, "Random forest")
+) %>%
+  mutate(across(c(rmse_min, mae_min, bias_min, pct_within_5min), ~ round(.x, 2)))
+
+task1_group_errors
+```
+
+```{r}
+# RMSE and MAE per group, for both models: the DNP bars dwarf the active ones.
+task1_group_errors %>%
+  tidyr::pivot_longer(c(rmse_min, mae_min), names_to = "metric", values_to = "value") %>%
+  mutate(metric = recode(metric, rmse_min = "RMSE", mae_min = "MAE")) %>%
+  ggplot(aes(x = group, y = value, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6, alpha = 0.9) +
+  geom_text(aes(label = round(value, 1)),
+            position = position_dodge(width = 0.7), vjust = -0.3, size = 3.8) +
+  facet_wrap(~ model) +
+  scale_fill_manual(values = c("RMSE" = nba_col("accent"), "MAE" = nba_col("orange"))) +
+  labs(
+    title = "Task 1 error by group: DNP (0 min) vs active players",
+    subtitle = "The error is concentrated on the DNP rows; active players are predicted far more accurately",
+    x = NULL, y = "Error (minutes)", fill = "Metric"
+  ) +
+  theme_minimal(base_size = 13)
+```
+
+```{r}
+# Inline figures for the prose below, taken from the selected model.
+task1_dnp_row <- task1_group_errors %>%
+  filter(model == task1_models$selected_model, group == "DNP (0 min)")
+task1_active_row <- task1_group_errors %>%
+  filter(model == task1_models$selected_model, group == "Active (>0 min)")
+```
+
+
+
+
+The breakdown is unambiguous. For `r task1_models$selected_model`, the **active** players are predicted accurately (RMSE = `r task1_active_row$rmse_min` min, MAE = `r task1_active_row$mae_min` min), whereas the **DNP** rows carry a much larger error (RMSE = `r task1_dnp_row$rmse_min` min) and a strongly **positive bias of `r task1_dnp_row$bias_min` minutes** - the model systematically *over-predicts the zeros*, because a DNP's recent rolling averages still look like those of a rotation player, so the model assigns him a positive number of minutes he never plays. This is exactly the diagonal band of negative residuals visible in `4.1.1` / `4.1.2`: it is not a modelling failure but a structural property of having 0-minute rows in a continuous-target problem. A natural extension (left for future work) is a two-stage model that first predicts *whether* a player plays at all, then *how many* minutes given that he does.
+
+## 5.2 Task 2 - classification error
+
+The full classification metrics on the test set for both models:
+
+```{r}
+task2_models$test_metrics %>%
+  mutate(.estimate = round(.estimate, 3)) %>%
+  select(model, .metric, .estimate) %>%
+  tidyr::pivot_wider(names_from = .metric, values_from = .estimate) # one row per model, one column per metric
+```
+
+
+
+
+The classification error detail on the test set - misclassified games, false positives (predicted home win that did not happen) and false negatives (real home win that was missed):
+
+```{r}
+task2_models$test_error_summary %>%
+  mutate(across(where(is.numeric), ~ round(.x, 4)))
+```
+
+```{r}
+task2_best_test_error <- task2_models$test_error_summary %>%
+  filter(model != "Baseline (majority class)") %>% # ignore the naive baseline when picking the best real model
+  arrange(error_rate) %>%
+  slice(1)
+```
+
+
+
+
+The model with the lowest test error rate is `r task2_best_test_error$model`, with an error rate of `r round(task2_best_test_error$error_rate * 100, 2)`% (`r task2_best_test_error$n_errors` wrong games out of `r task2_best_test_error$n_test`), accuracy = `r round(task2_best_test_error$accuracy, 3)`, sensitivity = `r round(task2_best_test_error$sensitivity, 3)`, specificity = `r round(task2_best_test_error$specificity, 3)`. The separation is not perfect, but the result is clearly above the naive baseline (`r round(task2_models$test_error_summary %>% filter(model == "Baseline (majority class)") %>% pull(accuracy), 3)` accuracy), confirming that the pre-game differential features carry a useful and transferable signal.
+
+The correlation matrix and the variable-importance analysis (via `vip`) agree on the same point: the differentials between home and away team - especially `diff_win_rate`, `diff_win_season` and `diff_score` - are the most informative features. Logistic regression stays a readable baseline; the random forest helps when the links between recent form and outcome are not purely linear.
+
+# 6. Conclusion
+
+This section is written as a **commentary on what we actually concluded** after running the analysis above - not as a list of intentions.
+
+## 6.1 What we concluded for Task 1 (regression)
+
+**The model we carry forward for Task 1 is the `r task1_models$selected_model`** (the choice made in `4.1.4`): it ties the other strong regressor on test error while being the model we keep, so it is the predictor we would use to estimate minutes played before tip-off.
+
+We set out to predict how many minutes a player would log in his next game, and the analysis answered that question convincingly: **minutes played are largely predictable from a player's recent usage**. Concretely, on the test set the selected model `r task1_models$selected_model` produced:
+
+- **RMSE = `r round(task1_best_test$rmse, 2)` minutes** - the root-mean-square error, which punishes large misses more heavily;
+- **MAE = `r round(task1_best_test$mae, 2)` minutes** - the typical error we should expect on a single prediction;
+- **median error = `r round(task1_best_error$median_abs_err_min, 2)` minutes** and **90th-percentile error = `r round(task1_best_error$p90_abs_err_min, 2)` minutes**;
+- **`r round(task1_best_error$pct_within_5min, 1)`% of predictions within 5 minutes** of the truth - close enough to be useful when a coaching staff plans rotations;
+- **R-squared = `r round(task1_best_test$rsq, 3)`** - the share of the variability in minutes that the model explains.
+
+The table below summarises **all three regression models** on the same test set (lower RMSE/MAE is better, higher R² is better) and marks the one we decided to keep:
+
+```{r}
+# Reuse the comparison table computed in 4.1.4 and flag the kept model.
+task1_all_metrics %>%
+  transmute(
+    Model    = model,
+    RMSE     = rmse,
+    MAE      = mae,
+    `R2`     = rsq,
+    Decision = ifelse(model == task1_models$selected_model,
+                      "KEPT (carried forward)", "")
+  ) %>%
+  arrange(RMSE)
+```
+
+
+The takeaway: the rolling features worked well precisely because they respect the pre-game scenario and summarise the player's role in the rotation. The strongest single predictor was `avg_min_last5` (recent minutes), exactly as the EDA had suggested. The model is therefore a useful baseline for forecasting individual playing time before tip-off.
+
+## 6.2 What we concluded for Task 2 (classification)
+
+**The model we carry forward for Task 2 is the logistic regression** (the choice made in `4.2.9`): it matches the random forest's ROC AUC while staying fully interpretable, and it clearly beats the naive majority-class baseline.
+
+We asked whether the winner of an NBA game can be predicted using only information available *before* the game. Our conclusion is **yes, to a reasonable degree**. On the test set the best model `r task2_best_test_error$model` achieved:
+
+- **Accuracy = `r round(task2_best_test_error$accuracy, 3)`** (error rate = `r round(task2_best_test_error$error_rate * 100, 2)`%, i.e. `r task2_best_test_error$n_errors` wrong games out of `r task2_best_test_error$n_test`), versus **`r round(task2_models$test_error_summary %>% filter(model == "Baseline (majority class)") %>% pull(accuracy), 3)`** for the naive baseline that always predicts the majority class;
+- **Sensitivity = `r round(task2_best_test_error$sensitivity, 3)`** - the fraction of home wins correctly identified;
+- **Specificity = `r round(task2_best_test_error$specificity, 3)`** - the fraction of home losses correctly identified;
+- **ROC AUC** of the best model on the test set: `r round(task2_best_auc$.estimate, 3)`.
+
+The table below summarises **all three classifiers plus the naive baseline** on the same test set (higher accuracy / ROC AUC is better) and marks the one we decided to keep. The baseline has no ROC AUC by construction (no probability ranking):
+
+```{r}
+# Reuse the comparison table computed in 4.2.9 and flag the kept model.
+task2_compare %>%
+  transmute(
+    Model      = model,
+    Accuracy   = round(accuracy, 3),
+    `ROC AUC`  = round(roc_auc, 3),
+    Decision   = ifelse(model == "Logistic regression",
+                        "KEPT (carried forward)", "")
+  ) %>%
+  arrange(desc(Accuracy))
+```
+
+
+The key lesson is not any single team's absolute statistic, but the **relative advantage** between the home and away team: the differential features (built before the game) turned out stronger than the isolated metrics, which is exactly why a classification model is the right tool here. We also confirmed the known limit of the domain: NBA outcomes are noisy, so beating the \~59% home-win baseline by a clear margin is a genuinely good result rather than a disappointment.
+
+## 6.3 Overall conclusion
+
+After completing both analyses, we can say the project holds together as a single, reproducible R pipeline: `Main.rmd` is the central report, with the shared utilities and the dataset download kept in `scr/`, while the data cleaning and the modelling are carried out inside the notebook itself. The two tasks are kept clearly distinct throughout - **Task 1 is a regression, Task 2 is a classification** - from the data cleaning all the way to the conclusions.
+
+The report is organised as introduction and problem setup, data cleaning, EDA, modelling, results and conclusion, and uses the following models:
+
+- linear regression with `linear_reg() |> set_engine("lm")`;
+- random forest with `rand_forest() |> set_engine("ranger")` (multi-threaded) for Task 1 (regression) and Task 2 (classification);
+- logistic regression with `logistic_reg() |> set_engine("glm")`;
+- feature importance via `vip::vi()`;
+- metrics via `yardstick` (`rmse`, `mae`, `rsq`, `accuracy`, `roc_auc`, `sens`, `spec`).
+
+The whole modelling uses the `tidymodels` stack: `recipe()` + `workflow()` + `parsnip` + `rsample::initial_time_split()` for the **temporal** `training / test` split (with rolling-origin cross-validation on the training set for Task 2), where both models are fit on the (older) training set and compared once on the (most recent) test set. Operationally, the flow is verifiable end-to-end with `renv::restore()` and `knitr::knit("Main.rmd")`; the only remaining external prerequisite for the full HTML render is a local `pandoc`.
+
+# 7. Usage of AI tools
+
+In the spirit of transparency required by the *Usage of AI Tools* chapter of the assignment, this section states plainly where AI assistance was used during the project. The analysis itself - the research questions, the data-cleaning decisions, the modelling choices, and the interpretation of the results - is our own work. AI was used as a **supporting tool**, and only for the following tasks:
+
+- **Translation and rewriting.** The original notes were written in Italian; AI helped translate and rewrite them into clearer, more fluid and correctly formatted English.
+- **Plot formatting.** AI helped with the cosmetic side of the `ggplot2` charts (labels, themes, colour usage and layout), not with the analytical content they display.
+- **Styling.** AI was used to fix and tidy up `nba-theme.scss` more quickly.
+- **Notebook integration.** This report was originally drafted as **three separate notebooks**; AI helped us speed up merging them into the single `Main.rmd` notebook you are reading now.
+
+Everything above remains fully verifiable through the versioned source code, the regenerable outputs, and the real execution of the report (`renv::restore()` + `knitr::knit("Main.rmd")`).
